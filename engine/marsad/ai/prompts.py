@@ -12,6 +12,8 @@ Return only the requested JSON.
 - importance: 1 to 5 for a specialist Arabic readership.
   5 = major report or study likely to be cited for months; 4 = substantial original analysis;
   3 = solid commentary with a clear argument; 2 = short or narrowly technical piece; 1 = news brief, event notice, podcast teaser.
+- in_scope: false only when the item is clearly outside security, defence, intelligence, military, foreign policy, geopolitics,
+  and the economic, technological or legal questions tied to them (for example domestic health, schools or housing). When in doubt, true.
 - keywords_en: 3 to 8 specific keywords (names of weapons systems, operations, places, concepts)."""
 
 SUMMARIZE = """أنت محرر في منصة عربية متخصصة في الدراسات الاستراتيجية والأمنية. تتلقى مادة بلغة source_language (JSON) وتعدّ عنها

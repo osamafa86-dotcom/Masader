@@ -118,7 +118,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
           <span className="more muted">{arCount(articles.total, NOUNS.item)}</span>
         </div>
         <ArticleList items={rest} empty={articles.total === 0
-          ? <><strong>لم تُنشر مواد بعد</strong>نرصد الآن {arCount(active.length, NOUNS.source)}، وتظهر المواد هنا بعد ترجمتها ومراجعتها. <Link href="/sources">المصادر قيد الرصد</Link> · <Link href="/subscribe">اشترك ليصلك أوّلها</Link></>
+          ? <><strong>لم تُنشر مواد بعد</strong>نرصد الآن {arCount(active.length, NOUNS.source)}، وتظهر المواد هنا بعد ترجمتها وفحصها. <Link href="/sources">المصادر قيد الرصد</Link> · <Link href="/subscribe">اشترك ليصلك أوّلها</Link></>
           : undefined} />
         <Pager page={page} total={articles.total} perPage={articles.per_page} base="/" />
       </section>

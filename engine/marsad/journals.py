@@ -11,6 +11,23 @@ OPEN_ACCESS = re.compile(r"\bopen[ -]access\b", re.I)
 CITATION_WITH_PAGES = re.compile(r"^\s*(?:Ahead of Print\.?\s*)?Volume\s+\d+.*?Pages?\s+[\w\-–]+\.?\s*", re.I)
 CITATION_TO_PERIOD = re.compile(r"^\s*(?:Ahead of Print\.?\s*)?(?:Volume\s+\d+[^.]*\.\s*)?", re.I)
 MIN_ABSTRACT_WORDS = 30
+OPENALEX_URL = "https://api.openalex.org/works/doi:{doi}?select=abstract_inverted_index"
+# Titles of issue furniture: pages every issue carries that are not studies.
+FRONT_MATTER = re.compile(
+    r"^\s*(?:contributors?(?:\s+(?:guidelines|notes))?|book reviews|from the editors?(?:[ -]in[ -]chief)?|"
+    r"editor(?:s|['’]s|s['’])?\s+(?:note|foreword|introduction)|editorial board|about the (?:authors|contributors)|"
+    r"table of contents|summaries|masthead|call for papers|(?:erratum|corrigendum)\b.*|"
+    r"parameters\s+(?:spring|summer|autumn|fall|winter)\s+\d{4}(?:[-–]\d{2,4})?)\s*$", re.I)
+
+
+def is_front_matter(title: str | None) -> bool:
+    return bool(FRONT_MATTER.match(title or ""))
+
+
+def openalex_abstract(payload: dict) -> str:
+    """OpenAlex stores an abstract as {word: [positions]}; put the words back in order."""
+    index = payload.get("abstract_inverted_index") or {}
+    return clean_abstract(" ".join(w for _, w in sorted((p, w) for w, places in index.items() for p in places)))
 
 
 def html_to_text(html: str | None) -> str:

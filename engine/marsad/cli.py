@@ -61,6 +61,15 @@ def create_user(email: str, name: str, role: str = typer.Option("editor", help="
     typer.echo(f"user {email} saved with role {role}")
 
 
+@app.command("publish-ready")
+def publish_ready_cmd(dry_run: bool = typer.Option(False, "--dry-run", help="count only, change nothing")):
+    """Apply the current automatic-publishing rules once to items already waiting for review."""
+    from marsad.pipeline import publish_ready
+
+    with session_scope() as s:
+        typer.echo(publish_ready(s, get_settings(), dry_run=dry_run))
+
+
 @sources_app.command("list")
 def sources_list():
     """Show sources with rights level and fetch health."""
@@ -95,8 +104,7 @@ def sources_set(slug: str, active: bool = typer.Option(None, "--active/--inactiv
 def sources_check(slug: str = typer.Argument(None, help="one source; default: all with a feed URL")):
     """Fetch feeds without saving anything, to verify URLs, robots.txt and full-text availability."""
     from marsad.fetch.http import PoliteClient
-    from marsad.fetch.listing import parse_listing
-    from marsad.fetch.rss import parse_feed
+    from marsad.fetch.run import parse_source
     from marsad.extract.html import paragraphs_from_fragment
     from marsad.models import Source
     from marsad.normalize import word_count
@@ -110,10 +118,7 @@ def sources_check(slug: str = typer.Argument(None, help="one source; default: al
         for src in s.scalars(q):
             try:
                 res = client.get(src.feed_url)
-                if src.fetch_method == "listing":
-                    entries = parse_listing(res.content.decode("utf-8", "replace"), res.url, src.listing_config)
-                else:
-                    entries = parse_feed(res.content)
+                entries = parse_source(src, res.content, res.url)
                 full = sum(1 for e in entries if e.content_html and word_count(paragraphs_from_fragment(e.content_html)) >= 250)
                 first = entries[0].title[:50] if entries else "-"
                 typer.echo(f"OK    {src.slug:24} {len(entries):3} items, {full:3} with full text | {first}")

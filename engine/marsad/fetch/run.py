@@ -1,11 +1,13 @@
 """Fetch one source and register newly discovered items."""
 
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from marsad.fetch.crossref import parse_crossref
 from marsad.fetch.entries import Entry
 from marsad.fetch.http import FetchError, PoliteClient
 from marsad.fetch.listing import parse_listing
@@ -27,15 +29,27 @@ def due_sources(session: Session, now: datetime | None = None) -> list[Source]:
     ]
 
 
+def parse_source(source: Source, content: bytes, url: str) -> list[Entry]:
+    """Entries of a source's feed, listing page or Crossref query."""
+    cfg = source.listing_config or {}
+    if source.fetch_method == "listing":
+        return parse_listing(content.decode("utf-8", "replace"), url, cfg)
+    if source.fetch_method == "crossref":
+        return parse_crossref(content)
+    entries = parse_feed(content)
+    if cfg.get("link_pattern"):  # feeds that mix articles with podcasts or events
+        pattern = re.compile(cfg["link_pattern"])
+        entries = [e for e in entries if pattern.search(e.url)]
+    return entries
+
+
 def _entries(source: Source, client: PoliteClient) -> list[Entry] | None:
     result = client.get(source.feed_url, etag=source.etag, last_modified=source.last_modified)
     if result.not_modified:
         return None
     source.etag = result.headers.get("etag")
     source.last_modified = result.headers.get("last-modified")
-    if source.fetch_method == "rss":
-        return parse_feed(result.content)
-    return parse_listing(result.content.decode("utf-8", "replace"), result.url, source.listing_config or {})
+    return parse_source(source, result.content, result.url)
 
 
 def register_entries(session: Session, source: Source, entries: list[Entry]) -> int:

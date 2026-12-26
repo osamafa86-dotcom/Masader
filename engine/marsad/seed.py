@@ -36,6 +36,9 @@ def seed_sources(session: Session) -> int:
                 continue
             default = {} if field == "listing_config" else (False if field == "per_item_copyright_check" else None)
             value = row.get(field, default)
+            if field == "feed_url" and src.feed_url != value:
+                # A new address: the old cache validators do not apply, and it is due at once.
+                src.etag = src.last_modified = src.last_fetched_at = None
             if field == "description_ar" and value is None:
                 value = ""
             if field == "rights_evidence" and value is None:

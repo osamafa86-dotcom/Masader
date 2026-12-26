@@ -287,6 +287,7 @@ def retry_item(doc_id: int, user: User = Depends(current_user), db: Session = De
     if doc.stage not in (Stage.failed, Stage.rejected):
         raise HTTPException(409, "إعادة المحاولة متاحة للمواد المتعثرة أو المرفوضة فقط")
     doc.stage, doc.attempts, doc.error = Stage.discovered, 0, None
+    doc.meta = {**(doc.meta or {}), "editor_requested": True}
     _audit(db, user, "retry", "document", doc.id)
     db.commit()
     return editor_item(doc)
@@ -415,7 +416,8 @@ def import_item(body: ImportIn, user: User = Depends(current_user), db: Session 
     raw = RawItem(source_id=src.id, url=url, url_hash=h, title=body.title.strip())
     db.add(raw)
     db.flush()
-    doc = Document(source_id=src.id, raw_item_id=raw.id, url=url, title_en=body.title.strip(), stage=Stage.discovered)
+    doc = Document(source_id=src.id, raw_item_id=raw.id, url=url, title_en=body.title.strip(), stage=Stage.discovered,
+                   meta={"editor_requested": True})
     db.add(doc)
     db.flush()
     _audit(db, user, "import", "document", doc.id, url=url, source=src.slug)

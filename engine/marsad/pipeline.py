@@ -1,5 +1,6 @@
 """Document stage machine: discovered → extracted → classified → summarized → review/published."""
 
+import json
 import logging
 from datetime import datetime, timezone
 
@@ -17,7 +18,7 @@ from marsad.extract.pdf import extract_pdf
 from marsad.extract.types import Extracted
 from marsad.fetch.http import FetchError, PoliteClient
 from marsad.authors import link_authors
-from marsad.journals import clean_abstract, has_abstract
+from marsad.journals import OPENALEX_URL, clean_abstract, has_abstract, is_front_matter, openalex_abstract
 from marsad.lang import detect
 from marsad.models import (
     AiUsage,
@@ -117,12 +118,30 @@ def _download_and_extract(doc: Document, raw: RawItem, client: PoliteClient, sto
     return ex
 
 
-def _extract_feed_only(doc: Document, raw: RawItem) -> None:
+def _registered_abstract(doc: Document, client: PoliteClient) -> str:
+    """The abstract held by OpenAlex (open metadata, CC0) for feeds that carry only titles."""
+    doi = (doc.meta or {}).get("doi")
+    if not doi:
+        return ""
+    try:
+        res = client.get(OPENALEX_URL.format(doi=doi))
+    except FetchError as exc:
+        if "HTTP 404" in str(exc):  # not registered there: a definite answer, unlike an outage
+            return ""
+        raise
+    return openalex_abstract(json.loads(res.content))
+
+
+def _extract_feed_only(doc: Document, raw: RawItem, client: PoliteClient) -> None:
     """Journals: the article page is paywalled and never downloaded; work from the feed abstract (or title)."""
     mode = doc.source.content_mode
     abstract = clean_abstract(raw.feed_summary or raw.feed_content)
+    if mode == "abstract" and not has_abstract(abstract) and not is_front_matter(raw.title):
+        abstract = _registered_abstract(doc, client)
+        if has_abstract(abstract):
+            doc.meta = {**(doc.meta or {}), "abstract_source": "openalex"}
     if mode == "abstract" and not has_abstract(abstract):
-        raise Insufficient("no abstract in the feed; journal articles are never downloaded, so nothing to summarise")
+        raise Insufficient("no abstract in the feed or in OpenAlex; journal articles are never downloaded, so nothing to summarise")
     doc.title_en = raw.title
     doc.authors = list(raw.feed_authors or [])
     doc.published_at = raw.published_at
@@ -143,14 +162,20 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
     doc.meta = {**(raw.feed_meta or {}), **({"journal": doc.source.name} if doc.source.kind == "journal" else {}),
                 **(doc.meta or {})}
     if doc.source.content_mode in ("abstract", "toc") and not doc.item_license:
-        _extract_feed_only(doc, raw)
+        _extract_feed_only(doc, raw, client)
         _finish_extract(session, doc)
         return
     fragment = paragraphs_from_fragment(raw.feed_content) if raw.feed_content else []
     if word_count(fragment) >= FEED_FULLTEXT_WORDS:
         ex = Extracted(title=raw.title, paragraphs=fragment, authors=list(raw.feed_authors or []))
     else:
-        ex = _download_and_extract(doc, raw, client, storage)
+        try:
+            ex = _download_and_extract(doc, raw, client, storage)
+        except FetchError:
+            # The page stays out of reach: on the last attempt work from the summary the source put in its feed.
+            if doc.attempts + 1 < MAX_ATTEMPTS or not has_abstract(clean_abstract(raw.feed_summary)):
+                raise
+            ex = Extracted(title=raw.title, authors=list(raw.feed_authors or []))
 
     abstract = ex.abstract
     if raw.feed_summary:
@@ -184,6 +209,10 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
 
 
 def step_classify(session: Session, doc: Document, llm: LLM, settings: Settings) -> None:
+    by_editor = bool((doc.meta or {}).get("editor_requested"))  # an editor's import or retry is never filtered out
+    if is_front_matter(doc.title_en) and not by_editor:
+        doc.stage, doc.error = Stage.rejected, "issue front matter, not a study"
+        return
     data, res = classify(llm, doc_input(doc), settings)
     record_usage(session, doc, "classify", res)
     doc.doc_type, doc.importance, doc.keywords = data["doc_type"], data["importance"], data["keywords_en"]
@@ -196,6 +225,9 @@ def step_classify(session: Session, doc: Document, llm: LLM, settings: Settings)
         if term and term.id not in have:
             doc.tags.append(DocumentTag(term_id=term.id, origin="ai"))
             have.add(term.id)
+    if not data["in_scope"] and not by_editor:
+        doc.stage, doc.error = Stage.rejected, "outside the site's subject"
+        return
     doc.stage = Stage.classified
 
 
@@ -240,9 +272,10 @@ def step_summarize(session: Session, doc: Document, llm: LLM, terms: list[Term],
 def needs_review(doc: Document, tr: Translation, settings: Settings) -> bool:
     if not settings.auto_publish:
         return True
-    if (doc.importance or 5) >= settings.review_min_importance:
+    importance = doc.importance or 5
+    if importance >= settings.review_min_importance or importance < settings.auto_publish_min_importance:
         return True
-    return bool(tr.qa_report.get("high")) or bool(tr.notes)
+    return bool(tr.qa_report.get("high")) or (settings.review_on_notes and bool(tr.notes))
 
 
 def apply_translation(session: Session, doc: Document, result, terms: list[Term], settings: Settings,
@@ -314,6 +347,32 @@ def publish(session: Session, doc: Document, user: User | None) -> None:
     tr.search_text = build_search_text(doc, tr)
     doc.stage = Stage.published
     audit(session, "publish", doc, user, machine_only=user is None)
+
+
+def publish_ready(session: Session, settings: Settings, dry_run: bool = False) -> dict[str, int]:
+    """Apply today's rules once to the review queue, e.g. right after automatic publishing is switched on.
+
+    Items an editor took off the site stay off: they sit in the same queue, and only an editor may put them back."""
+    withdrawn = set(session.scalars(select(AuditLog.entity_id).where(AuditLog.entity == "document",
+                                                                     AuditLog.action == "unpublish")))
+    counts = {"published": 0, "front_matter": 0, "kept": 0}
+    # Oldest first, so the newest study ends up at the top of the site.
+    for doc in session.scalars(select(Document).where(Document.stage == Stage.review)
+                               .order_by(Document.published_at.asc().nulls_first(), Document.id)).all():
+        if doc.id in withdrawn or doc.translation is None:
+            action = "kept"
+        elif is_front_matter(doc.title_en) and not (doc.meta or {}).get("editor_requested"):
+            action = "front_matter"
+        else:
+            action = "kept" if needs_review(doc, doc.translation, settings) else "published"
+        counts[action] += 1
+        if dry_run:
+            continue
+        if action == "published":
+            publish(session, doc, user=None)
+        elif action == "front_matter":
+            doc.stage, doc.error = Stage.rejected, "issue front matter, not a study"
+    return counts
 
 
 # ---------------------------------------------------------------- driver

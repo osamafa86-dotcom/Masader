@@ -9,7 +9,8 @@ web/test-results/
 web/playwright-report/
 backups/
 *.zip
-golden/
+/golden/
+/engine/golden/
 eval_runs/
 *.bundle
 *.tsbuildinfo

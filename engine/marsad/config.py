@@ -64,8 +64,10 @@ class Settings(BaseSettings):
     eval_runs_dir: str = "./eval_runs"
 
     # Editorial policy
-    review_min_importance: int = 3
+    review_min_importance: int = 3  # with auto_publish: items at or above this wait for an editor (6 = none)
     auto_publish: bool = False
+    auto_publish_min_importance: int = 2  # below this (news briefs, podcast teasers) an item is never published by itself
+    review_on_notes: bool = True  # with auto_publish: items carrying translator's notes wait for an editor
     max_quote_words: int = 150
 
     # Monitoring

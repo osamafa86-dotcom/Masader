@@ -54,6 +54,7 @@ def classify(llm: LLM, doc: DocInput, settings: Settings) -> tuple[dict, LLMResu
         "regions": [r for r in d.get("regions", []) if r in schemas.REGIONS][:3],
         "doc_type": d.get("doc_type") if d.get("doc_type") in schemas.DOC_TYPES else "commentary",
         "importance": min(5, max(1, int(d.get("importance", 3)))),
+        "in_scope": d.get("in_scope") is not False,
         "keywords_en": [k for k in d.get("keywords_en", []) if isinstance(k, str)][:8],
     }
     return data, res

@@ -1,0 +1,17 @@
+{
+ "id": "dissuasion-fr",
+ "language": "fr",
+ "title": "La dissuasion française à l'épreuve de la haute intensité",
+ "source": "demo-revue",
+ "paragraphs_src": [
+  "La dissuasion nucléaire française repose depuis 1964 sur une doctrine de stricte suffisance. Face au retour de la guerre de haute intensité en Europe, cette doctrine fait l'objet d'un débat renouvelé parmi les chercheurs et les responsables politiques.",
+  "Certains plaident pour une dimension européenne de la dissuasion, sans partage de la décision. D'autres estiment que l'autonomie stratégique exige d'abord de renforcer la base industrielle et technologique de défense, dont les capacités de production restent limitées.",
+  "Les auteurs concluent que la crédibilité de la dissuasion dépendra moins de nouvelles armes que de la cohérence entre la doctrine, les moyens conventionnels et la volonté politique affichée à l'égard de l'OTAN."
+ ],
+ "reference_ar": [
+  "يقوم الردع النووي الفرنسي منذ عام 1964 على عقيدة «الكفاية الصارمة» (stricte suffisance). ومع عودة الحرب عالية الشدة (haute intensité) إلى أوروبا، تجدّد النقاش حول هذه العقيدة بين الباحثين والمسؤولين السياسيين.",
+  "يدعو بعضهم إلى بُعد أوروبي للردع دون تقاسم القرار. ويرى آخرون أن الاستقلال الاستراتيجي (autonomie stratégique) يتطلب أولاً تعزيز القاعدة الصناعية والتكنولوجية الدفاعية، التي لا تزال قدراتها الإنتاجية محدودة.",
+  "ويخلص الكاتبان إلى أن مصداقية الردع ستتوقف على الانسجام بين العقيدة والوسائل التقليدية والإرادة السياسية المعلنة تجاه حلف شمال الأطلسي (الناتو)، أكثر من توقفها على أسلحة جديدة."
+ ],
+ "origin": "demo article (fictional source), hand-made Arabic"
+}

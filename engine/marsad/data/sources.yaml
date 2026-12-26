@@ -8,7 +8,7 @@
   kind: journal
   description_ar: مجلة محكّمة مفتوحة الوصول تصدر عن جامعة تكساس، تُعنى بالاستراتيجية والأمن القومي والسياسة الخارجية.
   fetch_method: rss
-  feed_url: https://tnsr.org/feed/
+  feed_url: https://tnsr.org/feed/atom/  # /feed/ answers HTTP 500 since 2026-11
   fetch_interval_min: 360
   rights_level: a
   license: CC BY-NC 4.0
@@ -59,8 +59,13 @@
   homepage: https://www.csis.org
   kind: think_tank
   description_ar: مركز أبحاث أمريكي في واشنطن يغطي الأمن الدولي والاقتصاد والتكنولوجيا والمناطق.
-  fetch_method: rss
-  feed_url: https://www.csis.org/analysis/feed
+  # No current feed: /analysis/feed is gone and /rss.xml stopped in 2016.
+  fetch_method: listing
+  feed_url: https://www.csis.org/analysis
+  listing_config:
+    item_selector: "main"
+    link_selector: "a[href]"
+    link_pattern: "^https://www\\.csis\\.org/analysis/[a-z0-9-]+$"
   fetch_interval_min: 60
   rights_level: c
   rights_evidence: https://www.csis.org/about/media/reprint-permissions
@@ -72,7 +77,7 @@
   kind: think_tank
   description_ar: مؤسسة بحثية أمريكية غير ربحية تنشر تقارير ودراسات في الأمن والدفاع والسياسات العامة.
   fetch_method: rss
-  feed_url: https://www.rand.org/pubs.xml
+  feed_url: https://www.rand.org/pubs/new.xml  # all subjects: the classifier drops what is out of scope
   fetch_interval_min: 180
   rights_level: c
   rights_evidence: https://www.rand.org/about/publishing/permissions.html (some items CC BY 4.0)
@@ -100,7 +105,8 @@
     item_selector: "article, .views-row, .research-item"
     link_selector: "a[href]"
     link_pattern: "/(research|backgrounder)/"
-  fetch_interval_min: 60
+  # Refuses automated readers (HTTP 403, checked 2026-12-26). Asked once a day until permission is arranged.
+  fetch_interval_min: 1440
   rights_level: c
   is_active: true
 # ---- Phase 2: summary-only think tanks and journals ----
@@ -113,7 +119,8 @@
   kind: think_tank
   description_ar: أقدم مركز أبحاث دفاعي وأمني في بريطانيا.
   fetch_method: rss
-  feed_url: https://www.rusi.org/rss.xml
+  feed_url: https://www.rusi.org/rss/latest-publications.xml
+  listing_config: { link_pattern: "/publications/" }  # leave podcasts out
   fetch_interval_min: 120
   rights_level: c
   is_active: true
@@ -125,7 +132,8 @@
   description_ar: مركز أبحاث دولي في لندن يصدر «الميزان العسكري» وتحليلات الأمن الدولي.
   fetch_method: rss
   feed_url: https://www.iiss.org/rss
-  fetch_interval_min: 120
+  # Refuses automated readers (HTTP 403, checked 2026-12-26). Asked once a day until permission is arranged.
+  fetch_interval_min: 1440
   rights_level: c
   is_active: true
 - slug: swj
@@ -195,8 +203,9 @@
   homepage: https://direct.mit.edu/isec
   kind: journal
   description_ar: مجلة محكّمة تصدر عن مركز بلفر ومطبعة MIT في قضايا الأمن الدولي.
-  fetch_method: rss
-  feed_url: https://direct.mit.edu/rss/site_1000019/1000013.xml
+  # MIT Press refuses automated readers; it deposits the abstracts with Crossref for reuse.
+  fetch_method: crossref
+  feed_url: https://api.crossref.org/journals/1531-4804/works?filter=type:journal-article&sort=created&order=desc&rows=40
   content_mode: abstract
   fetch_interval_min: 720
   rights_level: c
@@ -205,16 +214,16 @@
 - slug: jmh
   name: Journal of Military History
   name_ar: مجلة التاريخ العسكري
-  homepage: https://www.smh-hq.org/jmh/
+  homepage: https://militarysociety.org/journal/
   kind: journal
   description_ar: المجلة المحكّمة لجمعية التاريخ العسكري الأمريكية.
   # Listing selectors not yet verified against the live page: activate after `marsad sources check jmh`.
   fetch_method: listing
-  feed_url: https://www.smh-hq.org/jmh/
+  feed_url: https://militarysociety.org/journal/
   listing_config:
     item_selector: "main, article, .content"
     link_selector: "a[href]"
-    link_pattern: "/jmh/.*(vol|issue|article)"
+    link_pattern: "/journal/articles/[a-z0-9-]+"
   content_mode: toc
   fetch_interval_min: 1440
   rights_level: c
@@ -245,8 +254,13 @@
   kind: think_tank
   description_ar: أبرز مراكز الأبحاث الفرنسية في العلاقات الدولية والدفاع.
   language: fr
-  fetch_method: rss
-  feed_url: https://www.ifri.org/fr/rss.xml
+  # The feed stopped in 2023; the home page lists current work.
+  fetch_method: listing
+  feed_url: https://www.ifri.org/fr
+  listing_config:
+    item_selector: "main"
+    link_selector: "a[href]"
+    link_pattern: "/fr/(notes|etudes|editoriaux)/[a-z0-9-]+"
   fetch_interval_min: 360
   rights_level: c
 - slug: riac
@@ -257,7 +271,7 @@
   description_ar: مركز أبحاث روسي في السياسة الخارجية، يعرض رؤى الدوائر الأكاديمية والرسمية الروسية.
   language: ru
   fetch_method: rss
-  feed_url: https://russiancouncil.ru/rss/
+  feed_url: https://russiancouncil.ru/rss/analytics-and-comments/
   fetch_interval_min: 360
   rights_level: c
 - slug: inss-he

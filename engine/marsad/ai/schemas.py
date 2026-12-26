@@ -22,6 +22,7 @@ CLASSIFICATION = _obj({
     "regions": {"type": "array", "items": {"type": "string", "enum": REGIONS}},
     "doc_type": {"type": "string", "enum": DOC_TYPES},
     "importance": {"type": "integer"},
+    "in_scope": {"type": "boolean"},
     "keywords_en": STR_LIST,
 })
 
