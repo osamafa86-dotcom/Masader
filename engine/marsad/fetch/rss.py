@@ -1,6 +1,7 @@
 """RSS/Atom parsing."""
 
 import calendar
+import html
 from datetime import datetime, timezone
 
 import feedparser
@@ -33,6 +34,6 @@ def parse_feed(content: bytes) -> list[Entry]:
         if not authors and e.get("author"):
             authors = [e.author]
         meta = feed_meta(e, f"{e.get('summary', '')} {content_html or ''}")
-        entries.append(Entry(url=link, title=e.get("title", "").strip(), published_at=_date(e),
+        entries.append(Entry(url=link, title=html.unescape(e.get("title", "")).strip(), published_at=_date(e),
                              content_html=content_html, summary=e.get("summary"), authors=authors, meta=meta))
     return entries

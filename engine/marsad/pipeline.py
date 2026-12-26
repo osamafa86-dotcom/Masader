@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from marsad.ai.glossary import Term
 from marsad.ai.llm import LLM, LLMRefusal, LLMResult
 from marsad.ai.prompts import PROMPT_VERSION
-from marsad.ai.tasks import DocInput, classify, qa_check, summarize, translate, translate_one
+from marsad.ai.tasks import DocInput, classify, qa_check, recheck, summarize, translate, translate_one
 from marsad.arabic import loose_form, normalize_ar
 from marsad.config import Settings
 from marsad.extract.html import extract_html, find_pdf_link, paragraphs_from_fragment
@@ -359,12 +359,17 @@ def publish_ready(session: Session, settings: Settings, dry_run: bool = False) -
     # Oldest first, so the newest study ends up at the top of the site.
     for doc in session.scalars(select(Document).where(Document.stage == Stage.review)
                                .order_by(Document.published_at.asc().nulls_first(), Document.id)).all():
-        if doc.id in withdrawn or doc.translation is None:
+        tr = doc.translation
+        if tr is not None and tr.paragraphs_ar and not tr.qa_report.get("original_arabic"):
+            # The rules may have changed since the item was held back.
+            lang = doc.language or "en"
+            tr.qa_report = recheck(tr.qa_report, doc.paragraphs_en, tr.paragraphs_ar, load_terms(session, lang), lang)
+        if doc.id in withdrawn or tr is None:
             action = "kept"
         elif is_front_matter(doc.title_en) and not (doc.meta or {}).get("editor_requested"):
             action = "front_matter"
         else:
-            action = "kept" if needs_review(doc, doc.translation, settings) else "published"
+            action = "kept" if needs_review(doc, tr, settings) else "published"
         counts[action] += 1
         if dry_run:
             continue
@@ -372,6 +377,8 @@ def publish_ready(session: Session, settings: Settings, dry_run: bool = False) -
             publish(session, doc, user=None)
         elif action == "front_matter":
             doc.stage, doc.error = Stage.rejected, "issue front matter, not a study"
+    if dry_run:
+        session.rollback()
     return counts
 
 

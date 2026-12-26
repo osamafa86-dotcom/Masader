@@ -202,11 +202,27 @@ def translate(llm: LLM, doc: DocInput, terms: list[Term], settings: Settings, co
 NUMBER = re.compile(r"(?<![A-Za-z\d])\d[\d,.]*\d(?![A-Za-z])|(?<![A-Za-z\d])\d(?![A-Za-z\d])")
 LATIN = re.compile(r"[A-Za-z]")
 ARABIC = re.compile(r"[؀-ۿ]")
+URL = re.compile(r"(?:https?://|www\.|doi:\s*)[^\s؛،]+", re.I)
+GLOSS = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
 SEVERITY_WEIGHT = {"high": 15, "medium": 5, "low": 1}
 
 
 def _numbers(text: str) -> set[str]:
     return {n.replace(",", "").rstrip(".") for n in NUMBER.findall(text)}
+
+
+def _left_untranslated(src: str, tgt: str, source_script: re.Pattern) -> bool:
+    """True when much of the paragraph is still in the source language.
+
+    The translator is told to put the original name or title in brackets after the Arabic, and links stay as they are:
+    neither is a sign of missing translation. The second test catches a paragraph that is only bracketed original text."""
+    tgt = URL.sub(" ", tgt)
+    arabic = len(ARABIC.findall(tgt))
+    body = GLOSS.sub(lambda m: m[0] if ARABIC.search(m[0]) else " ", tgt)
+    leftover = len(source_script.findall(body))
+    if leftover and leftover / (leftover + arabic) > 0.4:
+        return True
+    return arabic < 0.25 * len(source_script.findall(URL.sub(" ", src)))
 
 
 def _has_term(ar_text: str, term: Term) -> bool:
@@ -225,9 +241,7 @@ def deterministic_issues(en: list[str], ar: list[str | None], terms: list[Term],
         if not tgt or not tgt.strip():
             issues.append({"paragraph_id": i, "kind": "omission", "severity": "high", "detail_ar": "الفقرة غير مترجمة."})
             continue
-        leftover = len(source_script.findall(tgt))
-        letters = leftover + len(ARABIC.findall(tgt))
-        if letters and leftover / letters > 0.4:
+        if _left_untranslated(src, tgt, source_script):
             issues.append({"paragraph_id": i, "kind": "omission", "severity": "high",
                            "detail_ar": "نسبة كبيرة من الفقرة بقيت بلغة الأصل."})
         missing_numbers = _numbers(src) - _numbers(normalize_ar(tgt))
@@ -268,7 +282,15 @@ def qa_check(en: list[str], ar: list[str | None], terms: list[Term], settings: S
                              schema=schemas.JUDGE, max_tokens=8000, effort="medium")
         for it in judge_res.data.get("issues", []):
             issues.append({**it, "by": "judge"})
+    return _report(issues, judge_res is not None), judge_res
+
+
+def _report(issues: list[dict], judge: bool) -> dict:
     score = max(0, 100 - sum(SEVERITY_WEIGHT.get(i["severity"], 1) for i in issues))
-    report = {"score": score, "issues": issues, "judge": judge_res is not None,
-              "high": sum(1 for i in issues if i["severity"] == "high")}
-    return report, judge_res
+    return {"score": score, "issues": issues, "judge": judge, "high": sum(1 for i in issues if i["severity"] == "high")}
+
+
+def recheck(old: dict, en: list[str], ar: list[str | None], terms: list[Term], lang: str = "en") -> dict:
+    """The report with today's rules applied again. What the model judge found stays; no model is called."""
+    judged = [i for i in old.get("issues", []) if i.get("by") == "judge"]
+    return _report(_dedupe_terms(deterministic_issues(en, ar, terms, lang)) + judged, bool(old.get("judge")))

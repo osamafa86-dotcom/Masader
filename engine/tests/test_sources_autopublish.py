@@ -168,6 +168,7 @@ def test_publish_ready_respects_defects_notes_and_withdrawals(db, session_factor
     assert publish_ready(db, settings)["published"] == 0  # automatic publishing is off
 
     settings.auto_publish, settings.review_min_importance, settings.review_on_notes = True, 6, False
+    assert doc.translation.paragraphs_ar is None  # summary-only: there is no translation to check again
     doc.translation.qa_report = {**doc.translation.qa_report, "high": 1}
     assert publish_ready(db, settings) == {"published": 0, "front_matter": 0, "kept": 1}
     doc.translation.qa_report, doc.translation.notes = {"high": 0}, [{"id": 0, "note_ar": "x"}]
@@ -176,7 +177,7 @@ def test_publish_ready_respects_defects_notes_and_withdrawals(db, session_factor
     db.flush()
     assert publish_ready(db, settings)["kept"] == 1
     db.delete(withdrawal)
-    db.flush()
+    db.commit()  # a dry run rolls the session back
     assert publish_ready(db, settings, dry_run=True)["published"] == 1 and doc.stage == Stage.review
     settings.review_on_notes = True
     assert publish_ready(db, settings)["published"] == 0
