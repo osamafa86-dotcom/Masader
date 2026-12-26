@@ -18,7 +18,9 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
       - name: migrations apply cleanly
-        run: MARSAD_DATABASE_URL=postgresql+psycopg://marsad:marsad@localhost:5432/marsad_test marsad db-upgrade
+        run: |  # an empty database: the tests have already created their tables in marsad_test
+          PGPASSWORD=marsad createdb -h localhost -U marsad marsad_migrations
+          MARSAD_DATABASE_URL=postgresql+psycopg://marsad:marsad@localhost:5432/marsad_migrations marsad db-upgrade
 
   web:
     runs-on: ubuntu-latest
