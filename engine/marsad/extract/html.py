@@ -1,5 +1,6 @@
 """HTML article extraction (trafilatura for full pages, lexbor for feed fragments)."""
 
+import re
 from datetime import datetime, timezone
 
 import trafilatura
@@ -50,6 +51,39 @@ def extract_html(html: str, url: str) -> Extracted:
     if paragraphs and title and paragraphs[0] == title:
         paragraphs = paragraphs[1:]
     return Extracted(title=title, paragraphs=paragraphs, authors=authors, published_at=published, abstract=abstract)
+
+
+def page_authors(html: str, selector: str) -> list[str]:
+    """Author names from the place a site keeps them, for sites whose photo credits are mistaken for a byline."""
+    names: list[str] = []
+    for node in LexborHTMLParser(html).css(selector):
+        a = node.attributes
+        name = re.sub(r"\s+", " ", a.get("content") or a.get("data-label") or node.text() or "").strip()
+        if name.count(",") == 1:  # "Schlosser, Nicholas J."
+            last, first = name.split(",")
+            name = f"{first.strip()} {last.strip()}"
+        # French bylines set surnames in capitals: "Marlène LARUELLE"
+        name = " ".join(w.title() if len(w) > 2 and w.isupper() and "." not in w else w for w in name.split())
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def journal_page(html: str, abstract_selector: str) -> tuple[Extracted, dict]:
+    """A journal's public abstract page: the abstract and its citation tags, nothing of the article itself."""
+    tree = LexborHTMLParser(html)
+    tags = {m.attributes.get("name"): (m.attributes.get("content") or "").strip()
+            for m in tree.css('meta[name^="citation_"]')}
+    node = tree.css_first(abstract_selector)
+    abstract = re.sub(r"\s+", " ", node.text(separator=" ")).strip() if node is not None else ""
+    published = None
+    if m := re.match(r"(\d{4})[/-](\d{1,2})(?:[/-](\d{1,2}))?", tags.get("citation_publication_date", "")):
+        published = datetime(int(m[1]), int(m[2]), int(m[3] or 1), tzinfo=timezone.utc)
+    names = {"citation_volume": "volume", "citation_issue": "issue", "citation_firstpage": "start_page",
+             "citation_lastpage": "end_page", "citation_doi": "doi", "citation_journal_title": "journal"}
+    ex = Extracted(title=tags.get("citation_title", ""), authors=page_authors(html, 'meta[name="citation_author"]'),
+                   published_at=published, abstract=abstract or None)
+    return ex, {out: tags[tag] for tag, out in names.items() if tags.get(tag)}
 
 
 def find_pdf_link(html: str, base_url: str) -> str | None:

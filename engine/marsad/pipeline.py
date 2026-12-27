@@ -13,7 +13,7 @@ from marsad.ai.prompts import PROMPT_VERSION
 from marsad.ai.tasks import DocInput, classify, qa_check, recheck, summarize, translate, translate_one
 from marsad.arabic import loose_form, normalize_ar
 from marsad.config import Settings
-from marsad.extract.html import extract_html, find_pdf_link, paragraphs_from_fragment
+from marsad.extract.html import extract_html, find_pdf_link, journal_page, page_authors, paragraphs_from_fragment
 from marsad.extract.pdf import extract_pdf
 from marsad.extract.types import Extracted
 from marsad.fetch.http import FetchError, PoliteClient
@@ -99,7 +99,10 @@ def _download_and_extract(doc: Document, raw: RawItem, client: PoliteClient, sto
     html = res.content.decode("utf-8", "replace")
     _store(storage, doc, raw, doc.url, res.content, False)
     ex = extract_html(html, res.url)
-    if word_count(ex.paragraphs) < LANDING_PAGE_WORDS:
+    cfg = doc.source.listing_config or {}
+    if cfg.get("author_selector"):  # an empty answer stands: no name is better than a photo agency's
+        ex.authors = page_authors(html, cfg["author_selector"])
+    if cfg.get("prefer_pdf") or word_count(ex.paragraphs) < LANDING_PAGE_WORDS:
         pdf_url = find_pdf_link(html, res.url)
         if pdf_url:
             try:
@@ -151,6 +154,20 @@ def _extract_feed_only(doc: Document, raw: RawItem, client: PoliteClient) -> Non
     doc.stage = Stage.extracted
 
 
+def _extract_abstract_page(doc: Document, raw: RawItem, client: PoliteClient) -> None:
+    """Journals without a usable feed whose site publishes each abstract on an open page."""
+    res = client.get(doc.url)
+    ex, meta = journal_page(res.content.decode("utf-8", "replace"), doc.source.listing_config["abstract_selector"])
+    if not has_abstract(ex.abstract or ""):
+        raise Insufficient("no abstract on the article's page")
+    doc.meta = {**(doc.meta or {}), **meta}
+    doc.title_en = ex.title or raw.title
+    doc.authors, doc.published_at, doc.abstract_en = ex.authors, ex.published_at or raw.published_at, ex.abstract
+    doc.paragraphs_en, doc.word_count, doc.content_hash = [], 0, None
+    doc.max_level = PublishLevel.summary
+    doc.stage = Stage.extracted
+
+
 def _finish_extract(session: Session, doc: Document) -> None:
     link_authors(session, doc)
     text = " ".join([doc.title_en or "", doc.abstract_en or ""] + list(doc.paragraphs_en or [])[:20])
@@ -163,6 +180,10 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
                 **(doc.meta or {})}
     if doc.source.content_mode in ("abstract", "toc") and not doc.item_license:
         _extract_feed_only(doc, raw, client)
+        _finish_extract(session, doc)
+        return
+    if doc.source.content_mode == "abstract_page" and not doc.item_license:
+        _extract_abstract_page(doc, raw, client)
         _finish_extract(session, doc)
         return
     fragment = paragraphs_from_fragment(raw.feed_content) if raw.feed_content else []

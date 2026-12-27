@@ -217,16 +217,17 @@
   homepage: https://militarysociety.org/journal/
   kind: journal
   description_ar: المجلة المحكّمة لجمعية التاريخ العسكري الأمريكية.
-  # Listing selectors not yet verified against the live page: activate after `marsad sources check jmh`.
   fetch_method: listing
   feed_url: https://militarysociety.org/journal/
   listing_config:
     item_selector: "main, article, .content"
     link_selector: "a[href]"
     link_pattern: "/journal/articles/[a-z0-9-]+"
-  content_mode: toc
+    abstract_selector: ".journal-abstract-full"
+  content_mode: abstract_page  # the article is for members; its abstract page is open
   fetch_interval_min: 1440
   rights_level: c
+  is_active: true
 - slug: studies-in-intelligence
   name: Studies in Intelligence
   name_ar: دراسات في الاستخبارات
@@ -254,15 +255,18 @@
   kind: think_tank
   description_ar: أبرز مراكز الأبحاث الفرنسية في العلاقات الدولية والدفاع.
   language: fr
-  # The feed stopped in 2023; the home page lists current work.
+  # The feed stopped in 2023. Pages carry a résumé and link the full study as an open PDF.
   fetch_method: listing
-  feed_url: https://www.ifri.org/fr
+  feed_url: https://www.ifri.org/fr/publications
   listing_config:
     item_selector: "main"
-    link_selector: "a[href]"
-    link_pattern: "/fr/(notes|etudes|editoriaux)/[a-z0-9-]+"
+    link_selector: "h4 a[href]"
+    link_pattern: "/fr/(notes|etudes|editoriaux|briefings|articles)/[a-z0-9-]+"
+    author_selector: ".authors-list-hidden-data .author"
+    prefer_pdf: true
   fetch_interval_min: 360
   rights_level: c
+  is_active: true
 - slug: riac
   name: Russian International Affairs Council
   name_ar: المجلس الروسي للشؤون الدولية

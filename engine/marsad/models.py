@@ -68,7 +68,7 @@ class Source(Base):
     kind: Mapped[str] = mapped_column(String(32))  # think_tank | journal | media | government
     description_ar: Mapped[str] = mapped_column(Text, default="")
     fetch_method: Mapped[str] = mapped_column(String(16), default="rss")  # rss | listing | none
-    content_mode: Mapped[str] = mapped_column(String(16), default="full", server_default="full")  # full | abstract
+    content_mode: Mapped[str] = mapped_column(String(16), default="full", server_default="full")  # full | abstract | toc | abstract_page
     feed_url: Mapped[str | None] = mapped_column(String(500))
     listing_config: Mapped[dict] = mapped_column(JSONB, default=dict)
     fetch_interval_min: Mapped[int] = mapped_column(Integer, default=60)
