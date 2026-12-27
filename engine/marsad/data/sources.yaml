@@ -263,6 +263,7 @@
     link_selector: "h4 a[href]"
     link_pattern: "/fr/(notes|etudes|editoriaux|briefings|articles)/[a-z0-9-]+"
     author_selector: ".authors-list-hidden-data .author"
+    date_selector: "main time[datetime]"
     prefer_pdf: true
   fetch_interval_min: 360
   rights_level: c

@@ -13,7 +13,7 @@ from marsad.ai.prompts import PROMPT_VERSION
 from marsad.ai.tasks import DocInput, classify, qa_check, recheck, summarize, translate, translate_one
 from marsad.arabic import loose_form, normalize_ar
 from marsad.config import Settings
-from marsad.extract.html import extract_html, find_pdf_link, journal_page, page_authors, paragraphs_from_fragment
+from marsad.extract.html import extract_html, find_pdf_link, journal_page, page_authors, page_date, paragraphs_from_fragment
 from marsad.extract.pdf import extract_pdf
 from marsad.extract.types import Extracted
 from marsad.fetch.http import FetchError, PoliteClient
@@ -102,6 +102,8 @@ def _download_and_extract(doc: Document, raw: RawItem, client: PoliteClient, sto
     cfg = doc.source.listing_config or {}
     if cfg.get("author_selector"):  # an empty answer stands: no name is better than a photo agency's
         ex.authors = page_authors(html, cfg["author_selector"])
+    if cfg.get("date_selector"):  # likewise: undated is better than another article's date
+        ex.published_at = page_date(html, cfg["date_selector"])
     if cfg.get("prefer_pdf") or word_count(ex.paragraphs) < LANDING_PAGE_WORDS:
         pdf_url = find_pdf_link(html, res.url)
         if pdf_url:

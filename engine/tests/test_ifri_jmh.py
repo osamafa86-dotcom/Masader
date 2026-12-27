@@ -46,7 +46,8 @@ def test_ifri_takes_the_study_from_the_pdf_and_never_credits_the_photo(db, sessi
 
     def page(title, authors):
         return (f'<html lang="fr"><head><title>{title}</title></head><body><main><article><h1>{title}</h1>'
-                f'<p>{resume}</p><div class="scald-author">Snapshot Freddy/Shutterstock</div>'
+                f'<time datetime="2026-12-01T12:00:00Z">01/12/2026</time><p>{resume}</p>'
+                f'<div class="related"><h4>Autre article</h4><div>15 juillet 2026</div></div><div class="scald-author">Snapshot Freddy/Shutterstock</div>'
                 f'<a href="/sites/default/files/a.pdf">Télécharger .pdf (1 Mo)</a>'
                 f'<div class="authors-list-hidden-data">{authors}</div></article></main></body></html>')
 
@@ -61,6 +62,7 @@ def test_ifri_takes_the_study_from_the_pdf_and_never_credits_the_photo(db, sessi
     assert set(docs) == {"Poutinisme et trumpisme", "Élections à Taïwan"}
     first = docs["Poutinisme et trumpisme"]
     assert first.authors == ["Marlène Laruelle"] and docs["Élections à Taïwan"].authors == []
+    assert first.published_at.date().isoformat() == "2026-12-01"  # not the related article's
     assert first.language == "fr" and first.word_count > 1000
     assert first.stage == Stage.review and first.max_level == PublishLevel.summary
 

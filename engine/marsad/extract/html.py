@@ -69,6 +69,14 @@ def page_authors(html: str, selector: str) -> list[str]:
     return names
 
 
+def page_date(html: str, selector: str) -> datetime | None:
+    """The date from the element a site keeps it in, for pages where a related article's date is found first."""
+    node = LexborHTMLParser(html).css_first(selector)
+    if node is None:
+        return None
+    return _parse_date(node.attributes.get("datetime") or node.attributes.get("content") or node.text(strip=True))
+
+
 def journal_page(html: str, abstract_selector: str) -> tuple[Extracted, dict]:
     """A journal's public abstract page: the abstract and its citation tags, nothing of the article itself."""
     tree = LexborHTMLParser(html)
