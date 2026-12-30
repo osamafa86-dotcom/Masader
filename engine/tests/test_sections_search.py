@@ -148,8 +148,11 @@ def test_existing_items_are_filed_once_and_an_editor_s_tag_stays(demo, session_f
 
 
 def test_unknown_or_repeated_sections_are_dropped():
-    assert clean_sections({"countries": ["iran", "iran", "atlantis"], "files": ["weapons", "x"]}) == {
+    def w(slug, weight=3):
+        return {"slug": slug, "weight": weight}
+    assert clean_sections({"countries": [w("iran"), w("iran"), w("atlantis"), w("usa", 2)], "files": [w("weapons"), w("x"), w("doctrine", 1)]}) == {
         "countries": ["iran"], "files": ["weapons"]}
+    assert clean_sections({}) == {"countries": [], "files": []}
 
 
 def test_very_long_original_stays_within_the_index_limit(demo):
@@ -175,5 +178,17 @@ def test_gemini_embeddings(settings):
     with pytest.raises(EmbedError):
         GeminiEmbedder("k", transport=httpx.MockTransport(lambda r: httpx.Response(429))).embed(["a"], "query")
     s = settings.model_copy(update={"embed_backend": "auto", "voyage_api_key": "", "llm_backend": "gemini", "gemini_api_key": "k"})
-    assert make_embedder(s).model == "gemini-embedding-2" and min_similarity(make_embedder(s), s) == 0.62
+    assert make_embedder(s).model == "gemini-embedding-2" and min_similarity(make_embedder(s), s) == 0.64
     assert make_embedder(s.model_copy(update={"llm_backend": "fake"})) is None
+
+
+def test_meaning_drops_answers_far_behind_the_best(demo):
+    from marsad.embed import FakeEmbedder, embed_pending
+    from marsad.search import meaning_ids
+
+    emb = FakeEmbedder()
+    embed_pending(demo, emb)
+    vec = emb.embed(["satellites warning commercial"], "query")[0]
+    everything = meaning_ids(demo, vec, -1.0)
+    assert len(everything) == 6 and meaning_ids(demo, vec, -1.0, margin=0.0)[0] == everything[0]
+    assert len(meaning_ids(demo, vec, -1.0, margin=0.0)) < 6 and meaning_ids(demo, vec, 1.0) == []

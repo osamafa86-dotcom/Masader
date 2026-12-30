@@ -19,10 +19,13 @@ def _obj(props: dict, required: list[str] | None = None) -> dict:
 STR = {"type": "string"}
 STR_LIST = {"type": "array", "items": STR}
 
-SECTIONS_PROPS = {
-    "countries": {"type": "array", "items": {"type": "string", "enum": COUNTRIES}},
-    "files": {"type": "array", "items": {"type": "string", "enum": FILES}},
-}
+
+
+def _weighted(slugs: list[str]) -> dict:
+    return {"type": "array", "items": _obj({"slug": {"type": "string", "enum": slugs}, "weight": {"type": "integer"}})}
+
+
+SECTIONS_PROPS = {"about": STR, "countries": _weighted(COUNTRIES), "files": _weighted(FILES)}
 SECTIONS = _obj(SECTIONS_PROPS)
 
 CLASSIFICATION = _obj({

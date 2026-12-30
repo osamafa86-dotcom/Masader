@@ -38,9 +38,12 @@ def _words(text: str) -> int:
 
 # ---------------------------------------------------------------- classify
 def clean_sections(d: dict) -> dict[str, list[str]]:
-    """Known slugs only, without repeats, within the limits the prompt states."""
-    return {"countries": list(dict.fromkeys(c for c in d.get("countries", []) if c in schemas.COUNTRIES))[:4],
-            "files": list(dict.fromkeys(f for f in d.get("files", []) if f in schemas.FILES))[:3]}
+    """The sections an item is about: known slugs of full weight, without repeats. What it merely discusses is dropped,
+    or a country would collect every item that names it."""
+    def subjects(entries, known: list[str]) -> list[str]:
+        full = (e.get("slug") for e in entries or [] if isinstance(e, dict) and e.get("weight") == 3)
+        return list(dict.fromkeys(x for x in full if x in known))
+    return {"countries": subjects(d.get("countries"), schemas.COUNTRIES)[:4], "files": subjects(d.get("files"), schemas.FILES)[:3]}
 
 
 def file_item(llm: LLM, payload: dict, settings: Settings) -> tuple[dict, LLMResult]:

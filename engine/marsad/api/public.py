@@ -250,7 +250,8 @@ def search(q: str = Query("", max_length=200), page: int = Query(1, ge=1), per_p
         # Quotation marks and exclusions ask for exact control, which closeness in meaning would undo.
         vec = embed_query(embedder, q)
         if vec is not None:
-            by_meaning, used = find.meaning_ids(db, vec, min_similarity(embedder, settings)), "semantic"
+            by_meaning, used = find.meaning_ids(db, vec, min_similarity(embedder, settings),
+                                                      margin=embedder.margin), "semantic"
     if query.groups:
         ranking = find.fuse(by_words, by_meaning)
     else:

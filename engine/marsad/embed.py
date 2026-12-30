@@ -28,13 +28,16 @@ class EmbedError(Exception):
 class Embedder(Protocol):
     model: str
     min_similarity: float  # below this, two texts are not about the same thing; differs by model
+    margin: float  # how far behind the best answer another one may be
 
     def embed(self, texts: list[str], kind: str) -> list[list[float]]: ...
 
 
 class GeminiEmbedder:
     URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents"
-    min_similarity = 0.62
+    # Measured on the live archive 2026-12-30: unrelated questions reach 0.57, loose neighbours 0.63, real answers 0.65 to 0.74.
+    min_similarity = 0.64
+    margin = 0.06
 
     def __init__(self, api_key: str, model: str = "gemini-embedding-2", timeout: float = 60.0, transport=None):
         self.model = model
@@ -61,6 +64,7 @@ class GeminiEmbedder:
 
 class VoyageEmbedder:
     min_similarity = 0.35
+    margin = 1.0
     URL = "https://api.voyageai.com/v1/embeddings"
 
     def __init__(self, api_key: str, model: str = "voyage-3.5", timeout: float = 20.0, transport=None):
@@ -84,6 +88,7 @@ class FakeEmbedder:
 
     model = "fake-hash-1"
     min_similarity = 0.35
+    margin = 1.0
 
     def embed(self, texts: list[str], kind: str) -> list[list[float]]:
         out = []

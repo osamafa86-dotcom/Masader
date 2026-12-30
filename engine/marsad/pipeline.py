@@ -231,7 +231,7 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
     doc.stage = Stage.extracted
 
 
-SECTIONS_VERSION = 1  # raise to have `marsad file-items` place every item again
+SECTIONS_VERSION = 2  # raise to have `marsad file-items` place every item again
 
 
 def step_classify(session: Session, doc: Document, llm: LLM, settings: Settings) -> None:

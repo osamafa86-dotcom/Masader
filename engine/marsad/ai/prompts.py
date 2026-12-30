@@ -1,23 +1,32 @@
 """System prompts. Bump PROMPT_VERSION whenever wording changes; it is stored with every translation."""
 
-PROMPT_VERSION = "2026-12-30.1"
+PROMPT_VERSION = "2026-12-31.1"
 
-SECTIONS_RULES = """- countries: 0 to 4 country slugs. A country counts only when it is a main actor, theatre or subject of the item.
-  A passing mention, an example or a comparison does not count. "usa" only when United States policy, forces, politics
-  or conduct is itself a main subject, never because the author or the publisher is American.
-  "palestine" covers Gaza, the West Bank, Hamas and Palestinian politics; "lebanon" covers Hezbollah; "yemen" the Houthis.
-  Return an empty list when none of the listed countries is central.
-- files: 0 to 3 file slugs, most central first. Use a file only when a reader who opens it would expect this item.
+SECTIONS_RULES = """- about: one English sentence saying what this item is about, naming the war, country, weapon or idea it studies.
+  Write it first, then file the item by that sentence, not by everything the text touches.
+- countries: every listed country worth considering, each with a weight. files: the same for files.
+  weight 3 = it is the subject: "about" would be wrong without it. An item comparing two countries has two subjects.
+  weight 2 = an important part of the discussion, a case among several, an ally, a rival, a supplier or the background.
+  weight 1 = mentioned.
+  Most items have one or two entries of weight 3. Some have none, and that is a correct answer.
+- "usa" has weight 3 only when American policy, politics, institutions or forces are what the item examines. It has weight 2
+  when the item is about another country, a region or a general question and Washington is the adviser, the audience, an ally or
+  an example. Never raise it because the author or the publisher is American.
+- "palestine" covers Gaza, the West Bank, Hamas and Palestinian politics; "lebanon" covers Hezbollah; "yemen" the Houthis;
+  "china" does not cover Taiwan's own politics unless Beijing's conduct is the subject.
+- file slugs:
   russia-ukraine-war = the war itself: fronts, support to either side, sanctions, talks, and lessons drawn from it.
   iran-israel-us-war = war, strikes and confrontation between Iran and Israel or the United States, the Iranian nuclear
-    question, and Iran's allied groups or Gulf shipping when they are part of that confrontation.
+    question, and Iran's allied groups or Gulf shipping as part of that confrontation. No other American war or strike.
   irregular-wars = militias, insurgents, proxies, armed groups, terrorism and the fight against them, anywhere:
     Yemen, the Sahel, Somalia, Sudan, Congo, Syria, Gaza, Latin American armed groups and others.
   modern-warfare = artificial intelligence, autonomy, drones, robotics, cyber and electronic warfare, military space,
-    data and software in war.
+    data and software in war. Civilian technology policy with no military side does not belong.
   weapons = particular weapons, munitions, missiles, aircraft, ships, nuclear arms, and their production or acquisition.
   military-history = wars, campaigns, armies and commanders of the past, studied as history.
-  doctrine = military thought, doctrine, strategy as theory, operational art, command, training and professional education."""
+  doctrine = how to fight, command or prepare as a question in itself: theories of war and strategy, doctrine, operational art,
+    command, training, military education. Not foreign policy, alliances, budgets, law, intelligence services, domestic politics
+    or civil-military relations, and not an analysis of one war, country or weapon that merely ends in strategic advice."""
 
 SECTIONS = """You file publications in security, strategic and military studies for an Arabic research portal whose reader
 browses by country and by file. You receive JSON with the title, keywords, an Arabic summary and the opening text.

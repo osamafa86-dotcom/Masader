@@ -138,13 +138,16 @@ def keyword_ids(db: Session, q: Query) -> list[int]:
 
 
 def meaning_ids(db: Session, vec: list[float], min_similarity: float, exclude: int | None = None,
-                limit: int = MEANING_LIMIT) -> list[int]:
+                limit: int = MEANING_LIMIT, margin: float = 1.0) -> list[int]:
+    """Items close to a vector, nearest first. `margin` also drops what is much further than the nearest one: a question
+    with strong answers does not need the weak ones."""
     distance = DocEmbedding.embedding.cosine_distance(vec)
-    q = (select(DocEmbedding.document_id).join(Document, Document.id == DocEmbedding.document_id)
+    q = (select(DocEmbedding.document_id, distance).join(Document, Document.id == DocEmbedding.document_id)
          .where(Document.stage == Stage.published, distance <= 1 - min_similarity).order_by(distance).limit(limit))
     if exclude is not None:
         q = q.where(DocEmbedding.document_id != exclude)
-    return list(db.scalars(q).all())
+    rows = db.execute(q).all()
+    return [doc_id for doc_id, d in rows if d <= rows[0][1] + margin]
 
 
 def fuse(*rankings: list[int]) -> list[int]:

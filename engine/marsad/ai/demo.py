@@ -11,16 +11,21 @@ _BY_TITLE = {a["title_en"]: a for a in DEMO["articles"]}
 PLACEHOLDER = "نص تجريبي: لم يُستدعَ نموذج لغوي في وضع العرض التجريبي (الفقرة {id})."
 
 
+def _weighted(c: dict) -> dict:
+    """The demo file lists the sections an item is about; the model's answer gives each a weight."""
+    return {k: [{"slug": x, "weight": 3} for x in c.get(k, [])] for k in ("countries", "files")}
+
+
 def demo_handler(task: str, payload: dict) -> dict:
     item = _BY_TITLE.get(payload.get("title", "").strip())
     if task == "classify":
         if item:
-            return {"countries": [], "files": [], **item["classification"]}
+            return {**item["classification"], **_weighted(item["classification"])}
         return {"topics": ["strategy-theory"], "regions": ["global"], "doc_type": "commentary", "importance": 3,
-                "keywords_en": [], "countries": [], "files": ["doctrine"]}
+                "keywords_en": [], "countries": [], "files": [{"slug": "doctrine", "weight": 3}]}
     if task == "sections":
         c = item["classification"] if item else {}
-        return {"countries": c.get("countries", []), "files": c.get("files", [])}
+        return _weighted(c)
     if task == "summarize":
         if item:
             return item["summary"]
