@@ -231,7 +231,8 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
     doc.stage = Stage.extracted
 
 
-SECTIONS_VERSION = 3  # raise to have `marsad file-items` place every item again
+SECTIONS_VERSION = 4  # raise to have `marsad file-items` place every item again
+WEIGHTS_SINCE = 3  # items from this version on keep the model's weights; raise it too when the prompt itself changes
 
 
 def step_classify(session: Session, doc: Document, llm: LLM, settings: Settings) -> None:

@@ -37,18 +37,25 @@ def _words(text: str) -> int:
 
 
 # ---------------------------------------------------------------- classify
+CATCH_ALL = {"usa", "doctrine"}  # nearly every item touches these two, so they take only what is about them
+
+
+def sections_from(weights: dict[str, int]) -> dict:
+    """Where an item is filed. A section takes what is about it and what studies it among others."""
+    def pick(known: list[str], limit: int) -> list[str]:
+        kept = [(w, slug) for slug, w in weights.items() if slug in known and (w == 3 or (w == 2 and slug not in CATCH_ALL))]
+        return [slug for _, slug in sorted(kept, key=lambda x: -x[0])][:limit]
+    return {"countries": pick(schemas.COUNTRIES, 4), "files": pick(schemas.FILES, 3), "section_weights": weights}
+
+
 def clean_sections(d: dict) -> dict:
-    """Where an item is filed, from the weights the model gave. A file takes what is about it. A country takes also what studies
-    it among others, because some countries are rarely a whole subject; the United States does not, since it is in almost all."""
-    def weights(entries, known: list[str]) -> dict[str, int]:
-        out: dict[str, int] = {}
+    """The model's answer as sections: known slugs and weights only, each slug once."""
+    weights: dict[str, int] = {}
+    for entries, known in ((d.get("countries"), schemas.COUNTRIES), (d.get("files"), schemas.FILES)):
         for e in entries or []:
             if isinstance(e, dict) and e.get("slug") in known and e.get("weight") in (1, 2, 3):
-                out[e["slug"]] = max(e["weight"], out.get(e["slug"], 0))
-        return dict(sorted(out.items(), key=lambda kv: -kv[1]))
-    countries, files = weights(d.get("countries"), schemas.COUNTRIES), weights(d.get("files"), schemas.FILES)
-    return {"countries": [c for c, w in countries.items() if w == 3 or (w == 2 and c != "usa")][:4],
-            "files": [f for f, w in files.items() if w == 3][:3], "section_weights": {**countries, **files}}
+                weights[e["slug"]] = max(e["weight"], weights.get(e["slug"], 0))
+    return sections_from(weights)
 
 
 def file_item(llm: LLM, payload: dict, settings: Settings) -> tuple[dict, LLMResult]:
