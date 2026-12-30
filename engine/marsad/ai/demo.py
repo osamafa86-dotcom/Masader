@@ -15,9 +15,12 @@ def demo_handler(task: str, payload: dict) -> dict:
     item = _BY_TITLE.get(payload.get("title", "").strip())
     if task == "classify":
         if item:
-            return item["classification"]
+            return {"countries": [], "files": [], **item["classification"]}
         return {"topics": ["strategy-theory"], "regions": ["global"], "doc_type": "commentary", "importance": 3,
-                "keywords_en": []}
+                "keywords_en": [], "countries": [], "files": ["doctrine"]}
+    if task == "sections":
+        c = item["classification"] if item else {}
+        return {"countries": c.get("countries", []), "files": c.get("files", [])}
     if task == "summarize":
         if item:
             return item["summary"]

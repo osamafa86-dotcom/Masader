@@ -1,7 +1,7 @@
 // Unit tests for the Arabic formatting helpers. Run with `npm test` (node --test, built-in type stripping).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arCount, arDate, arMonth, arWeekdayDate, importanceLabel, NOUNS } from "./format.ts";
+import { arCount, arDate, arMonth, arWeekdayDate, NOUNS } from "./format.ts";
 
 test("arCount: one and two are words, not numerals", () => {
   assert.equal(arCount(1, NOUNS.item), "مادة واحدة");
@@ -50,7 +50,3 @@ test("arWeekdayDate computes the weekday instead of trusting a label", () => {
   assert.equal(arWeekdayDate(new Date(Date.UTC(2026, 10, 19))), "الخميس 19 تشرين الثاني 2026");
 });
 
-test("importanceLabel is explicit for screen readers and compact for print", () => {
-  assert.deepEqual(importanceLabel(4), { short: "4/5", long: "الأهمية 4 من 5" });
-  assert.deepEqual(importanceLabel(null), { short: "–", long: "لم تُقدَّر الأهمية بعد" });
-});

@@ -1,6 +1,29 @@
 """System prompts. Bump PROMPT_VERSION whenever wording changes; it is stored with every translation."""
 
-PROMPT_VERSION = "2026-11-20.3"
+PROMPT_VERSION = "2026-12-30.1"
+
+SECTIONS_RULES = """- countries: 0 to 4 country slugs. A country counts only when it is a main actor, theatre or subject of the item.
+  A passing mention, an example or a comparison does not count. "usa" only when United States policy, forces, politics
+  or conduct is itself a main subject, never because the author or the publisher is American.
+  "palestine" covers Gaza, the West Bank, Hamas and Palestinian politics; "lebanon" covers Hezbollah; "yemen" the Houthis.
+  Return an empty list when none of the listed countries is central.
+- files: 0 to 3 file slugs, most central first. Use a file only when a reader who opens it would expect this item.
+  russia-ukraine-war = the war itself: fronts, support to either side, sanctions, talks, and lessons drawn from it.
+  iran-israel-us-war = war, strikes and confrontation between Iran and Israel or the United States, the Iranian nuclear
+    question, and Iran's allied groups or Gulf shipping when they are part of that confrontation.
+  irregular-wars = militias, insurgents, proxies, armed groups, terrorism and the fight against them, anywhere:
+    Yemen, the Sahel, Somalia, Sudan, Congo, Syria, Gaza, Latin American armed groups and others.
+  modern-warfare = artificial intelligence, autonomy, drones, robotics, cyber and electronic warfare, military space,
+    data and software in war.
+  weapons = particular weapons, munitions, missiles, aircraft, ships, nuclear arms, and their production or acquisition.
+  military-history = wars, campaigns, armies and commanders of the past, studied as history.
+  doctrine = military thought, doctrine, strategy as theory, operational art, command, training and professional education."""
+
+SECTIONS = """You file publications in security, strategic and military studies for an Arabic research portal whose reader
+browses by country and by file. You receive JSON with the title, keywords, an Arabic summary and the opening text.
+Return only the requested JSON.
+
+""" + SECTIONS_RULES
 
 CLASSIFY = """You classify publications (in the language given by source_language) in security, strategic, intelligence and military studies
 for an Arabic research portal. You receive JSON with the title, source, abstract and opening text.
@@ -14,7 +37,8 @@ Return only the requested JSON.
   3 = solid commentary with a clear argument; 2 = short or narrowly technical piece; 1 = news brief, event notice, podcast teaser.
 - in_scope: false only when the item is clearly outside security, defence, intelligence, military, foreign policy, geopolitics,
   and the economic, technological or legal questions tied to them (for example domestic health, schools or housing). When in doubt, true.
-- keywords_en: 3 to 8 specific keywords (names of weapons systems, operations, places, concepts)."""
+- keywords_en: 3 to 8 specific keywords (names of weapons systems, operations, places, concepts).
+""" + SECTIONS_RULES
 
 SUMMARIZE = """أنت محرر في منصة عربية متخصصة في الدراسات الاستراتيجية والأمنية. تتلقى مادة بلغة source_language (JSON) وتعدّ عنها
 ملخصاً تحليلياً بالعربية الفصحى المعاصرة بأسلوب مراكز الأبحاث العربية الرصينة.

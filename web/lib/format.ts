@@ -25,14 +25,6 @@ export function arMonth(month: string): string {
   return `${MONTHS_AR[m - 1]} ${y}`;
 }
 
-/** Day and month only, for dense list margins: "18 تشرين الثاني". */
-export function arDayMonth(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return `${d.getUTCDate()} ${MONTHS_AR[d.getUTCMonth()]}`;
-}
-
 export type Noun = { one: string; two: string; few: string; many: string; hundreds?: string; none: string };
 
 /** Counted nouns. `many` is the accusative singular used after 11–99; `hundreds` the genitive after 100, 200… */
@@ -46,6 +38,7 @@ export const NOUNS = {
   word: { one: "كلمة واحدة", two: "كلمتان", few: "كلمات", many: "كلمة", none: "لا كلمات" },
   term: { one: "مصطلح واحد", two: "مصطلحان", few: "مصطلحات", many: "مصطلحاً", hundreds: "مصطلح", none: "لا مصطلحات" },
   result: { one: "نتيجة واحدة", two: "نتيجتان", few: "نتائج", many: "نتيجة", none: "لا نتائج" },
+  time: { one: "مرة واحدة", two: "مرتين", few: "مرات", many: "مرة", none: "" },
   topic: { one: "موضوع واحد", two: "موضوعان", few: "موضوعات", many: "موضوعاً", hundreds: "موضوع", none: "لا موضوعات" },
 } satisfies Record<string, Noun>;
 
@@ -62,11 +55,6 @@ export function arCount(n: number, noun: Noun): string {
 /** Thousands separator with Latin digits: 1,083. */
 export function arNumber(n: number): string {
   return num.format(n);
-}
-
-export function importanceLabel(level: number | null | undefined): { short: string; long: string } {
-  if (level === null || level === undefined) return { short: "–", long: "لم تُقدَّر الأهمية بعد" };
-  return { short: `${level}/5`, long: `الأهمية ${level} من 5` };
 }
 
 export function authorsLine(authors: string[]): string {

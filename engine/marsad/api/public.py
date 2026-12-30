@@ -5,10 +5,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, selectinload
 
+from marsad.ai.schemas import COUNTRIES, FILES
 from marsad.api.deps import get_db, get_embedder, get_settings_dep, limited
-from marsad.embed import embed_query
+from marsad import search as find
+from marsad.embed import embed_query, min_similarity
 from marsad.api.serialize import article_card, article_detail, source_brief
-from marsad.arabic import loose_form, normalize_ar
+from marsad.arabic import normalize_ar
 from marsad.models import (
     Author,
     DocEmbedding,
@@ -24,6 +26,8 @@ from marsad.models import (
 )
 
 router = APIRouter(prefix="/api")
+
+SECTION_ORDER = {"country": COUNTRIES, "file": FILES}
 
 _LOAD = (selectinload(Document.translation), selectinload(Document.source),
          selectinload(Document.tags).selectinload(DocumentTag.term),
@@ -44,6 +48,12 @@ def _has_tag(kind: str, slug: str):
     return Document.tags.any(DocumentTag.term.has((TaxonomyTerm.kind == kind) & (TaxonomyTerm.slug == slug)))
 
 
+def by_original_date():
+    """Newest study first. A journal issue dated in the future counts from the day it appeared here."""
+    return (func.coalesce(func.least(Document.published_at, Translation.published_at), Translation.published_at).desc(),
+            Document.id.desc())
+
+
 @router.get("/health")
 def health(strict: bool = False, db: Session = Depends(get_db), settings=Depends(get_settings_dep)):
     """`?strict=1` for uptime monitors: 503 when the worker has stopped cycling."""
@@ -60,10 +70,14 @@ def health(strict: bool = False, db: Session = Depends(get_db), settings=Depends
 
 
 @router.get("/articles")
-def list_articles(topic: str | None = None, region: str | None = None, source: str | None = None,
-                  doc_type: str | None = None, min_importance: int | None = Query(None, ge=1, le=5),
+def list_articles(country: str | None = None, file: str | None = None, topic: str | None = None, region: str | None = None, source: str | None = None,
+                  doc_type: str | None = None, min_importance: int | None = Query(None, ge=1, le=5), sort: str = Query("added", pattern="^(added|original)$"),
                   page: int = Query(1, ge=1), per_page: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)):
     q = published()
+    if country:
+        q = q.where(_has_tag("country", country))
+    if file:
+        q = q.where(_has_tag("file", file))
     if topic:
         q = q.where(_has_tag("topic", topic))
     if region:
@@ -74,7 +88,8 @@ def list_articles(topic: str | None = None, region: str | None = None, source: s
         q = q.where(Document.source.has(Source.slug == source))
     if min_importance:
         q = q.where(Document.importance >= min_importance)
-    return _page(db, q.order_by(Translation.published_at.desc(), Document.id.desc()), page, per_page)
+    order = by_original_date() if sort == "original" else (Translation.published_at.desc(), Document.id.desc())
+    return _page(db, q.order_by(*order), page, per_page)
 
 
 @router.get("/articles/{doc_id}")
@@ -157,43 +172,62 @@ def list_topics(db: Session = Depends(get_db)):
     counts = dict(db.execute(
         select(DocumentTag.term_id, func.count()).join(Document).where(Document.stage == Stage.published)
         .group_by(DocumentTag.term_id)).all())
-    out: dict[str, list] = {"topic": [], "region": [], "doc_type": []}
+    out: dict[str, list] = {"country": [], "file": [], "topic": [], "region": [], "doc_type": []}
     for t in db.scalars(select(TaxonomyTerm).order_by(TaxonomyTerm.id)).all():
         out[t.kind].append({"slug": t.slug, "name_ar": t.name_ar, "name_en": t.name_en, "count": counts.get(t.id, 0)})
     return out
 
 
-RRF_K = 60
-CANDIDATES = 60
+SECTION_KINDS = {"country": "file", "file": "country"}  # each kind of section is divided by the other
 
 
-def _keyword_ids(db: Session, q: str) -> list[int]:
-    # The index holds normalised and article-stripped forms; the stripped form of the query matches both.
-    tsq = func.plainto_tsquery("simple", loose_form(q))
-    return list(db.scalars(
-        select(Document.id).join(Translation).where(Document.stage == Stage.published,
-                                                    Translation.search_vector.op("@@")(tsq))
-        .order_by(func.ts_rank(Translation.search_vector, tsq).desc(), Translation.published_at.desc())
-        .limit(CANDIDATES)).all())
+@router.get("/sections")
+def list_sections(latest: int = Query(3, ge=0, le=5), db: Session = Depends(get_db)):
+    """The countries and the files, each with its size, its latest addition and its newest titles."""
+    counts = {row[0]: row[1:] for row in db.execute(
+        select(DocumentTag.term_id, func.count(), func.max(Translation.published_at))
+        .join(Document, Document.id == DocumentTag.document_id).join(Translation, Translation.document_id == Document.id)
+        .where(Document.stage == Stage.published).group_by(DocumentTag.term_id)).all()}
+    out: dict[str, list] = {kind: [] for kind in SECTION_KINDS}
+    for t in db.scalars(select(TaxonomyTerm).where(TaxonomyTerm.kind.in_(SECTION_KINDS))).all():
+        n, updated = counts.get(t.id, (0, None))
+        rows = db.execute(select(Document.id, Translation.title_ar, Document.published_at, Source.name_ar)
+                          .join(Translation, Translation.document_id == Document.id).join(Source, Source.id == Document.source_id)
+                          .where(Document.stage == Stage.published, Document.tags.any(DocumentTag.term_id == t.id))
+                          .order_by(*by_original_date()).limit(latest)).all() if n and latest else []
+        out[t.kind].append({"slug": t.slug, "name_ar": t.name_ar, "name_en": t.name_en, "count": n,
+                            "updated_at": updated.isoformat() if updated else None,
+                            "latest": [{"id": r[0], "title_ar": r[1], "date": r[2].isoformat() if r[2] else None,
+                                        "source": r[3]} for r in rows]})
+    for kind, rows in out.items():
+        order = SECTION_ORDER[kind]
+        rows.sort(key=lambda r: order.index(r["slug"]) if r["slug"] in order else len(order))
+    return out
 
 
-def _vector_ids(db: Session, vec: list[float], min_similarity: float, exclude: int | None = None,
-                limit: int = CANDIDATES) -> list[int]:
-    distance = DocEmbedding.embedding.cosine_distance(vec)
-    q = (select(DocEmbedding.document_id).join(Document, Document.id == DocEmbedding.document_id)
-         .where(Document.stage == Stage.published, distance <= 1 - min_similarity).order_by(distance).limit(limit))
-    if exclude is not None:
-        q = q.where(DocEmbedding.document_id != exclude)
-    return list(db.scalars(q).all())
-
-
-def _fuse(*rankings: list[int]) -> list[int]:
-    """Reciprocal rank fusion: robust way to merge keyword and vector rankings without score calibration."""
-    scores: dict[int, float] = {}
-    for ranking in rankings:
-        for rank, doc_id in enumerate(ranking):
-            scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (RRF_K + rank + 1)
-    return sorted(scores, key=lambda i: -scores[i])
+@router.get("/sections/{kind}/{slug}")
+def get_section(kind: str, slug: str, within: str | None = None, page: int = Query(1, ge=1),
+                per_page: int = Query(20, ge=1, le=50), db: Session = Depends(get_db)):
+    """One country divided by file, or one file divided by country. `within` opens one of the divisions."""
+    if kind not in SECTION_KINDS:
+        raise HTTPException(404, "القسم غير موجود")
+    term = db.scalar(select(TaxonomyTerm).where(TaxonomyTerm.kind == kind, TaxonomyTerm.slug == slug))
+    if term is None:
+        raise HTTPException(404, "القسم غير موجود")
+    other = SECTION_KINDS[kind]
+    mine = select(DocumentTag.document_id).where(DocumentTag.term_id == term.id)
+    n = func.count()
+    divisions = [{"slug": s, "name_ar": name, "count": c} for s, name, c in db.execute(
+        select(TaxonomyTerm.slug, TaxonomyTerm.name_ar, n).join(DocumentTag, DocumentTag.term_id == TaxonomyTerm.id)
+        .join(Document, Document.id == DocumentTag.document_id)
+        .where(Document.stage == Stage.published, TaxonomyTerm.kind == other, Document.id.in_(mine))
+        .group_by(TaxonomyTerm.id).order_by(n.desc(), TaxonomyTerm.id)).all()]
+    q = published().where(Document.id.in_(mine))
+    total = db.scalar(select(func.count()).select_from(q.order_by(None).subquery()))
+    if within:
+        q = q.where(_has_tag(other, within))
+    return {"kind": kind, "slug": term.slug, "name_ar": term.name_ar, "name_en": term.name_en, "all": total,
+            "divided_by": other, "divisions": divisions, "within": within, **_page(db, q.order_by(*by_original_date()), page, per_page)}
 
 
 def _cards_in_order(db: Session, ids: list[int]) -> list[dict]:
@@ -204,34 +238,55 @@ def _cards_in_order(db: Session, ids: list[int]) -> list[dict]:
 
 
 @router.get("/search")
-def search(q: str = Query(..., min_length=2, max_length=200), page: int = Query(1, ge=1),
-           per_page: int = Query(20, ge=1, le=50), mode: str = Query("keyword", pattern="^(keyword|semantic)$"),
+def search(q: str = Query("", max_length=200), page: int = Query(1, ge=1), per_page: int = Query(20, ge=1, le=50),
+           mode: str = Query("semantic", pattern="^(keyword|semantic)$"), sort: str = Query("relevance", pattern="^(relevance|newest)$"),
+           country: str | None = None, file: str | None = None, source: str | None = None, doc_type: str | None = None,
+           year: str | None = Query(None, pattern="^[0-9]{4}$"),
            db: Session = Depends(get_db), embedder=Depends(get_embedder), settings=Depends(get_settings_dep)):
-    keyword = _keyword_ids(db, q)
-    used = "keyword"
-    ranking = keyword
-    if mode == "semantic":
+    """Words and meaning together, narrowed by country, file, source, type and year. Without words, the filters alone."""
+    query = find.parse(db, q) if len(q.strip()) >= 2 else find.Query(text="")
+    used, by_words, by_meaning = "keyword", find.keyword_ids(db, query), []
+    if mode == "semantic" and query.groups and not query.excluded and '"' not in q and "«" not in q:
+        # Quotation marks and exclusions ask for exact control, which closeness in meaning would undo.
         vec = embed_query(embedder, q)
         if vec is not None:
-            ranking = _fuse(keyword, _vector_ids(db, vec, settings.semantic_min_similarity))
-            used = "semantic"
-    start = (page - 1) * per_page
-    return {"items": _cards_in_order(db, ranking[start:start + per_page]), "total": len(ranking), "page": page,
-            "per_page": per_page, "q": q, "mode": used}
+            by_meaning, used = find.meaning_ids(db, vec, min_similarity(embedder, settings)), "semantic"
+    if query.groups:
+        ranking = find.fuse(by_words, by_meaning)
+    else:
+        ranking = list(db.scalars(select(Document.id).join(Translation).where(Document.stage == Stage.published)
+                                  .order_by(*by_original_date())).all()) if not q.strip() else []
+    ids, facets = find.narrow(db, ranking, {"country": country, "file": file, "source": source, "doc_type": doc_type, "year": year})
+    if sort == "newest" and query.groups and ids:
+        ids = list(db.scalars(select(Document.id).join(Translation).where(Document.id.in_(ids)).order_by(*by_original_date())).all())
+    window = ids[(page - 1) * per_page:page * per_page]
+    docs = {d.id: d for d in db.scalars(published().where(Document.id.in_(window or [0]))).unique().all()}
+    words = set(by_words)
+    items = []
+    for i in window:
+        if (doc := docs.get(i)) is None:
+            continue
+        card = article_card(doc)
+        if query.groups:
+            card["match"] = {"by": "words" if i in words else "meaning", "title": find.marked(card["title_ar"], query.stems),
+                             "snippet": find.snippet(doc, query.stems), "in_original": find.mentions_in_original(doc, query.stems)}
+        items.append(card)
+    return {"items": items, "total": len(ids), "page": page, "per_page": per_page, "q": q, "mode": used,
+            "facets": facets, "also": query.expansions[:6], "by_words": sum(i in words for i in ids)}
 
 
 @router.get("/articles/{doc_id}/related")
 def related(doc_id: int, limit: int = Query(5, ge=1, le=12), db: Session = Depends(get_db),
-            settings=Depends(get_settings_dep)):
+            embedder=Depends(get_embedder), settings=Depends(get_settings_dep)):
     doc = db.scalar(published().where(Document.id == doc_id))
     if doc is None:
         raise HTTPException(404, "المادة غير موجودة")
     ids: list[int] = []
     emb = db.get(DocEmbedding, doc_id)
     if emb is not None:
-        ids = _vector_ids(db, list(emb.embedding), settings.semantic_min_similarity, exclude=doc_id, limit=limit)
+        ids = find.meaning_ids(db, list(emb.embedding), min_similarity(embedder, settings), exclude=doc_id, limit=limit)
     if len(ids) < limit:  # fall back to (or top up with) items sharing the most topic and region tags
-        term_ids = [t.term_id for t in doc.tags if t.term.kind in ("topic", "region")]
+        term_ids = [t.term_id for t in doc.tags if t.term.kind in ("country", "file", "topic", "region")]
         if term_ids:
             shared = func.count(DocumentTag.term_id)
             rows = db.execute(

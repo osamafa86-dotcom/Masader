@@ -37,13 +37,13 @@ def _since(d: date | None, end: bool = False):
 
 
 @router.get("/articles", summary="List published items, newest first")
-def articles(topic: str | None = None, region: str | None = None, source: str | None = None,
+def articles(country: str | None = None, file: str | None = None, topic: str | None = None, region: str | None = None, source: str | None = None,
              doc_type: str | None = None, language: str | None = Query(None, description="original language, e.g. en, fr"),
              since: date | None = Query(None, description="published in Marsad on or after (YYYY-MM-DD)"),
              until: date | None = None, page: int = Query(1, ge=1), per_page: int = Query(50, ge=1, le=100),
              db: Session = Depends(get_db)):
     q = public.published()
-    for kind, slug in (("topic", topic), ("region", region), ("doc_type", doc_type)):
+    for kind, slug in (("country", country), ("file", file), ("topic", topic), ("region", region), ("doc_type", doc_type)):
         if slug:
             q = q.where(public._has_tag(kind, slug))
     if source:
@@ -69,9 +69,11 @@ def article(doc_id: int, db: Session = Depends(get_db), settings=Depends(get_set
 
 @router.get("/search", summary="Keyword or semantic search (Arabic or the original language)")
 def search(q: str = Query(..., min_length=2, max_length=200), mode: str = Query("keyword", pattern="^(keyword|semantic)$"),
+           country: str | None = None, file: str | None = None, source: str | None = None, doc_type: str | None = None,
            page: int = Query(1, ge=1), per_page: int = Query(20, ge=1, le=50), db: Session = Depends(get_db),
            embedder=Depends(get_embedder), settings=Depends(get_settings_dep)):
-    res = public.search(q=q, page=page, per_page=per_page, mode=mode, db=db, embedder=embedder, settings=settings)
+    res = public.search(q=q, page=page, per_page=per_page, mode=mode, sort="relevance", country=country, file=file,
+                        source=source, doc_type=doc_type, year=None, db=db, embedder=embedder, settings=settings)
     return {**_envelope(res), "mode": res["mode"]}
 
 
@@ -80,7 +82,7 @@ def sources(db: Session = Depends(get_db)):
     return {"data": public.list_sources(db=db)}
 
 
-@router.get("/topics", summary="Topic, region and document-type taxonomy with counts")
+@router.get("/topics", summary="Countries, files, topics, regions and document types, with counts")
 def topics(db: Session = Depends(get_db)):
     return {"data": public.list_topics(db=db)}
 

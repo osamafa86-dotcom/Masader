@@ -166,9 +166,13 @@ class Translation(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     sampled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sample_result: Mapped[str | None] = mapped_column(String(16))  # ok | fixed | unpublished
-    search_text: Mapped[str] = mapped_column(Text, default="")
+    search_head: Mapped[str] = mapped_column(Text, default="", server_default="")  # titles, names, keywords
+    search_text: Mapped[str] = mapped_column(Text, default="")  # the Arabic text
+    search_body: Mapped[str] = mapped_column(Text, default="", server_default="")  # the original text, never served
     search_vector = mapped_column(
-        TSVECTOR, Computed("to_tsvector('simple', coalesce(search_text, ''))", persisted=True)
+        TSVECTOR, Computed("setweight(to_tsvector('simple', coalesce(search_head, '')), 'A') || "
+                           "setweight(to_tsvector('simple', coalesce(search_text, '')), 'B') || "
+                           "setweight(to_tsvector('simple', coalesce(search_body, '')), 'D')", persisted=True)
     )
 
     document: Mapped[Document] = relationship(back_populates="translation")
@@ -180,7 +184,7 @@ class TaxonomyTerm(Base):
     __table_args__ = (UniqueConstraint("kind", "slug"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    kind: Mapped[str] = mapped_column(String(16))  # topic | region | doc_type
+    kind: Mapped[str] = mapped_column(String(16))  # country | file | topic | region | doc_type
     slug: Mapped[str] = mapped_column(String(64))
     name_ar: Mapped[str] = mapped_column(String(200))
     name_en: Mapped[str] = mapped_column(String(200))

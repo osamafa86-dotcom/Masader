@@ -28,7 +28,7 @@ export default async function DossierPage({ params }: { params: Promise<{ slug: 
   return (
     <>
       <PageHead
-        crumbs={[{ href: "/dossiers", label: "الملفات" }, { label: d.title_ar }]}
+        crumbs={[{ href: "/dossiers", label: "مختارات المحرّرين" }, { label: d.title_ar }]}
         kicker="ملف"
         title={d.title_ar}
         meta={<>{arCount(d.item_count, NOUNS.item)}{d.updated_at && <><span className="sep" aria-hidden="true">·</span>آخر تحديث {arDate(d.updated_at)}</>}</>}

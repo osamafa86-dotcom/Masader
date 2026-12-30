@@ -5,12 +5,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from marsad import search as find
 from marsad.api import public as pub
 from marsad.api.auth import current_user
 from marsad.api.deps import get_db, get_embedder, get_llm, get_settings_dep
 from marsad.api.serialize import article_card, queue_row
 from marsad.dossiers import centroid, draft_intro, set_items, unique_slug
-from marsad.embed import embed_query
+from marsad.embed import embed_query, min_similarity
 from marsad.models import AuditLog, Document, Dossier, DossierItem, User, utcnow
 
 public = APIRouter(prefix="/api")
@@ -152,14 +153,14 @@ def suggestions(dossier_id: int, q: str | None = Query(None, max_length=200), us
     have = {i.document_id for i in d.items}
     rankings: list[list[int]] = []
     if q and len(q.strip()) >= 2:
-        rankings.append(pub._keyword_ids(db, q))
+        rankings.append(find.keyword_ids(db, find.parse(db, q)))
         vec = embed_query(embedder, q)
         if vec is not None:
-            rankings.append(pub._vector_ids(db, vec, settings.semantic_min_similarity))
+            rankings.append(find.meaning_ids(db, vec, min_similarity(embedder, settings)))
     center = centroid(db, d)
     if center is not None:
-        rankings.append(pub._vector_ids(db, center, settings.semantic_min_similarity))
-    ids = [i for i in pub._fuse(*rankings) if i not in have][:20]
+        rankings.append(find.meaning_ids(db, center, min_similarity(embedder, settings)))
+    ids = [i for i in find.fuse(*rankings) if i not in have][:20]
     docs = {x.id: x for x in db.scalars(select(Document).where(Document.id.in_(ids or [0]))).all()}
     return [queue_row(docs[i]) for i in ids if i in docs]
 

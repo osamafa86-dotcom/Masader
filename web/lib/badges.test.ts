@@ -5,12 +5,12 @@ import { levelBadge, reviewBadge } from "./badges.ts";
 
 test("full text under an open licence is أ", () => {
   assert.deepEqual(levelBadge({ publish_level: "full", basis: "full_text", rights_level: "a" }),
-    { text: "أ · نصّ كامل مترجم", full: true });
+    { text: "نصّ كامل مترجم", full: true });
 });
 
 test("full text by permission is ب", () => {
   assert.deepEqual(levelBadge({ publish_level: "full", basis: "full_text", rights_level: "b" }),
-    { text: "ب · نصّ كامل بإذن المصدر", full: true });
+    { text: "نصّ كامل بإذن المصدر", full: true });
 });
 
 test("full text with an unknown right carries no letter rather than a guessed one", () => {
@@ -19,9 +19,9 @@ test("full text with an unknown right carries no letter rather than a guessed on
 });
 
 test("a summary is ج, and names what it rests on", () => {
-  assert.equal(levelBadge({ publish_level: "summary", basis: "full_text", rights_level: "c" }).text, "ج · ملخص من النصّ");
-  assert.equal(levelBadge({ publish_level: "summary", basis: "abstract", rights_level: "c" }).text, "ج · ملخص من الملخص المنشور");
-  assert.equal(levelBadge({ publish_level: "summary", basis: "title", rights_level: "c" }).text, "ج · عنوان من فهرس العدد");
+  assert.equal(levelBadge({ publish_level: "summary", basis: "full_text", rights_level: "c" }).text, "ملخص من النصّ");
+  assert.equal(levelBadge({ publish_level: "summary", basis: "abstract", rights_level: "c" }).text, "ملخص من الملخص المنشور");
+  assert.equal(levelBadge({ publish_level: "summary", basis: "title", rights_level: "c" }).text, "عنوان من فهرس العدد");
   // A source that may publish in full but was served as a summary is still labelled by what was served.
   assert.equal(levelBadge({ publish_level: "summary", basis: "full_text", rights_level: "a" }).full, false);
 });

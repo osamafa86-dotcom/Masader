@@ -4,13 +4,13 @@ import { arCount, arDate, NOUNS } from "@/lib/format";
 import { PageHead } from "@/components/PageHead";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "الملفات الموضوعية" };
+export const metadata = { title: "مختارات المحرّرين" };
 
 export default async function DossiersPage() {
   const rows = await api.dossiers();
   return (
     <>
-      <PageHead kicker="القراءة المركّزة" title="الملفات"
+      <PageHead kicker="القراءة المركّزة" title="مختارات المحرّرين"
         lede="يجمع المحرّرون في كل ملف أهم ما رُصد حول سؤال واحد من مصادر مختلفة، بترتيب زمني ومقدّمة تربط بين المواد وملاحظة على كل منها."
         meta={arCount(rows.length, NOUNS.dossier)} />
       {rows.length === 0 ? <p className="empty"><strong>لا ملفات منشورة بعد</strong>يُنشر الملف حين يكتمل ويراجع المحرّر مقدّمته.</p> : (

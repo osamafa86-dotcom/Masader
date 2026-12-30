@@ -79,6 +79,14 @@
      "attribution",
      "undersea cables",
      "A2/AD"
+    ],
+    "countries": [
+     "china",
+     "usa"
+    ],
+    "files": [
+     "irregular-wars",
+     "doctrine"
     ]
    },
    "summary": {
@@ -157,6 +165,13 @@
      "replenishment at sea",
      "vertical launch system",
      "pre-positioning"
+    ],
+    "countries": [
+     "usa",
+     "china"
+    ],
+    "files": [
+     "weapons"
     ]
    },
    "summary": {
@@ -226,6 +241,12 @@
      "icebreakers",
      "High North",
      "near-Arctic state"
+    ],
+    "countries": [
+     "russia"
+    ],
+    "files": [
+     "doctrine"
     ]
    },
    "summary": {
@@ -292,6 +313,10 @@
      "intelligence sharing",
      "liaison",
      "classification"
+    ],
+    "countries": [],
+    "files": [
+     "doctrine"
     ]
    },
    "summary": {
@@ -347,6 +372,14 @@
     "keywords_en": [
      "commercial satellite imagery",
      "strategic warning"
+    ],
+    "countries": [
+     "ukraine",
+     "russia"
+    ],
+    "files": [
+     "russia-ukraine-war",
+     "modern-warfare"
     ]
    },
    "summary": {
@@ -396,6 +429,11 @@
      "dissuasion nucléaire",
      "autonomie stratégique",
      "BITD"
+    ],
+    "countries": [],
+    "files": [
+     "weapons",
+     "doctrine"
     ]
    },
    "summary": {

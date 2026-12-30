@@ -47,6 +47,8 @@ def article_card(doc: Document) -> dict:
         "published_at": tr.published_at.isoformat() if tr.published_at else None,
         "publish_level": effective_level(doc, tr).value,
         "human_reviewed": tr.human_reviewed,
+        "countries": _tags(doc, "country"),
+        "files": _tags(doc, "file"),
         "topics": _tags(doc, "topic"),
         "regions": _tags(doc, "region"),
         "doc_type": doc_types[0] if doc_types else None,
@@ -117,6 +119,8 @@ def editor_item(doc: Document) -> dict:
         "content_mode": doc.source.content_mode,
         "source_language": doc.language or "en",
         "paragraphs_en": doc.paragraphs_en or [],
+        "countries": _tags(doc, "country"),
+        "files": _tags(doc, "file"),
         "topics": _tags(doc, "topic"),
         "regions": _tags(doc, "region"),
         "translation": None if tr is None else {

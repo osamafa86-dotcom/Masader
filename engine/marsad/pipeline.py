@@ -231,6 +231,9 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
     doc.stage = Stage.extracted
 
 
+SECTIONS_VERSION = 1  # raise to have `marsad file-items` place every item again
+
+
 def step_classify(session: Session, doc: Document, llm: LLM, settings: Settings) -> None:
     by_editor = bool((doc.meta or {}).get("editor_requested"))  # an editor's import or retry is never filtered out
     if is_front_matter(doc.title_en) and not by_editor:
@@ -239,14 +242,16 @@ def step_classify(session: Session, doc: Document, llm: LLM, settings: Settings)
     data, res = classify(llm, doc_input(doc), settings)
     record_usage(session, doc, "classify", res)
     doc.doc_type, doc.importance, doc.keywords = data["doc_type"], data["importance"], data["keywords_en"]
-    wanted = [("topic", s) for s in data["topics"]] + [("region", s) for s in data["regions"]] + [("doc_type", data["doc_type"])]
+    wanted = [("topic", s) for s in data["topics"]] + [("region", s) for s in data["regions"]] \
+        + [("country", s) for s in data["countries"]] + [("file", s) for s in data["files"]] + [("doc_type", data["doc_type"])]
+    doc.meta = {**(doc.meta or {}), "sections_v": SECTIONS_VERSION}
     terms = {(t.kind, t.slug): t for t in session.scalars(select(TaxonomyTerm)).all()}
     doc.tags = [t for t in doc.tags if t.origin == "human"]
     have = {t.term_id for t in doc.tags}
     for key in wanted:
         term = terms.get(key)
         if term and term.id not in have:
-            doc.tags.append(DocumentTag(term_id=term.id, origin="ai"))
+            doc.tags.append(DocumentTag(term_id=term.id, term=term, origin="ai"))
             have.add(term.id)
     if not data["in_scope"] and not by_editor:
         doc.stage, doc.error = Stage.rejected, "outside the site's subject"
@@ -346,15 +351,26 @@ def step_translate(session: Session, doc: Document, llm: LLM, terms: list[Term],
 
 
 # ---------------------------------------------------------------- publishing
-def build_search_text(doc: Document, tr: Translation) -> str:
+MAX_INDEXED_BODY = 400_000  # characters; keeps the index entry well inside PostgreSQL's 1 MB limit
+
+
+def index_translation(doc: Document, tr: Translation) -> None:
+    """What search looks through, in three weights: the headings, the Arabic text, and the whole original text.
+
+    The original text is indexed for every item so that a name mentioned once on page 30 is found. It is never
+    served from here: search results say how often a word occurs in the original, and link to the publisher."""
     s = tr.summary or {}
-    parts = [tr.title_ar, s.get("dek_ar", ""), s.get("thesis_ar", ""), " ".join(s.get("key_points_ar", []))]
+    heading = " ".join([tr.title_ar, " ".join(t.term.name_ar for t in doc.tags if t.term.kind in ("country", "file"))])
+    latin = " ".join([doc.title_en, " ".join(doc.authors or []), doc.source.name, " ".join(doc.keywords or [])])
+    tr.search_head = f"{normalize_ar(heading)} {loose_form(heading)} {normalize_ar(latin)}"
+    parts = [doc.source.name_ar, s.get("dek_ar", ""), s.get("thesis_ar", ""), " ".join(s.get("key_points_ar") or []),
+             s.get("evidence_ar", ""), " ".join(s.get("recommendations_ar") or []), s.get("significance_ar", "")]
     if tr.publish_level == PublishLevel.full and tr.paragraphs_ar:
         parts.extend(tr.paragraphs_ar)
-    latin = " ".join([doc.title_en, " ".join(doc.authors or []), doc.source.name, " ".join(doc.keywords or [])])
-    arabic = " ".join(parts)
+    arabic = " ".join(p for p in parts if p)
     # Both the normalised text and its article-stripped form are indexed, so "ردع" finds "الردع".
-    return f"{normalize_ar(arabic)} {loose_form(arabic)} {latin.lower()}"
+    tr.search_text = f"{normalize_ar(arabic)} {loose_form(arabic)}"
+    tr.search_body = normalize_ar(" ".join([doc.abstract_en or "", *(doc.paragraphs_en or [])]))[:MAX_INDEXED_BODY]
 
 
 def publish(session: Session, doc: Document, user: User | None) -> None:
@@ -367,7 +383,7 @@ def publish(session: Session, doc: Document, user: User | None) -> None:
     tr.human_reviewed = user is not None
     if user is not None:
         tr.reviewer_id, tr.reviewed_at = user.id, utcnow()
-    tr.search_text = build_search_text(doc, tr)
+    index_translation(doc, tr)
     doc.stage = Stage.published
     audit(session, "publish", doc, user, machine_only=user is None)
 

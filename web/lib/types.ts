@@ -13,6 +13,8 @@ export type ArticleCard = {
   published_at: string | null;
   publish_level: "full" | "summary";
   human_reviewed: boolean;
+  countries: Tag[];
+  files: Tag[];
   topics: Tag[];
   regions: Tag[];
   doc_type: Tag | null;
@@ -46,7 +48,19 @@ export type ArticleDetail = ArticleCard & {
 export type Related = { items: ArticleCard[]; basis: "semantic" | "tags" };
 export type Issue = { volume: string; issue: string; count: number; latest: string | null };
 export type AuthorPage = Page<ArticleCard> & { name: string; name_ar: string | null; affiliation: string | null; slug: string; sources: string[] };
-export type SearchPage = Page<ArticleCard> & { mode: "keyword" | "semantic" };
+export type Run = { t: string; hit: boolean };
+export type Match = { by: "words" | "meaning"; title: Run[]; snippet: Run[]; in_original: number };
+export type FacetRow = Tag & { count: number };
+export type SearchPage = Page<ArticleCard & { match?: Match }> & {
+  mode: "keyword" | "semantic"; also: string[]; by_words: number;
+  facets: Record<"country" | "file" | "source" | "doc_type" | "year", FacetRow[]>;
+};
+export type SectionRow = TopicRow & { updated_at: string | null; latest: { id: number; title_ar: string; date: string | null; source: string }[] };
+export type Sections = { country: SectionRow[]; file: SectionRow[] };
+export type SectionPage = Page<ArticleCard> & {
+  kind: "country" | "file"; slug: string; name_ar: string; name_en: string; all: number;
+  divided_by: "country" | "file"; divisions: FacetRow[]; within: string | null;
+};
 export type Subscription = { email: string; confirmed: boolean; active: boolean; topics: string[]; sources: string[]; keywords: string[] };
 
 export type Page<T> = { items: T[]; total: number; page: number; per_page: number; q?: string };

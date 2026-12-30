@@ -1,11 +1,12 @@
 """Document embeddings for semantic search and related items (pgvector).
 
-Backends: "voyage" (Voyage AI, multilingual, needs MARSAD_VOYAGE_API_KEY), "fake" (deterministic hashing,
-for tests and keyless demos), "none". "auto" picks voyage when a key is set, else none."""
+Backends: "gemini" (the key the summaries already use), "voyage" (Voyage AI, multilingual, needs MARSAD_VOYAGE_API_KEY), "fake" (deterministic hashing,
+for tests and keyless demos), "none". "auto" picks voyage when its key is set, then gemini when the site runs on Gemini, else none."""
 
 import hashlib
 import logging
 import math
+import os
 import re
 from typing import Protocol
 
@@ -26,11 +27,36 @@ class EmbedError(Exception):
 
 class Embedder(Protocol):
     model: str
+    min_similarity: float  # below this, two texts are not about the same thing; differs by model
 
     def embed(self, texts: list[str], kind: str) -> list[list[float]]: ...
 
 
+class GeminiEmbedder:
+    URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents"
+    min_similarity = 0.62
+
+    def __init__(self, api_key: str, model: str = "gemini-embedding-2", timeout: float = 60.0, transport=None):
+        self.model = model
+        self._client = httpx.Client(timeout=timeout, transport=transport, headers={"x-goog-api-key": api_key})
+
+    def embed(self, texts: list[str], kind: str) -> list[list[float]]:
+        task = "RETRIEVAL_QUERY" if kind == "query" else "RETRIEVAL_DOCUMENT"
+        body = {"requests": [{"model": f"models/{self.model}", "content": {"parts": [{"text": t}]}, "taskType": task,
+                              "outputDimensionality": EMBED_DIM} for t in texts]}
+        try:
+            r = self._client.post(self.URL.format(model=self.model), json=body)
+            r.raise_for_status()
+            vectors = [e["values"] for e in r.json()["embeddings"]]
+        except (httpx.HTTPError, KeyError, ValueError) as exc:
+            raise EmbedError(f"gemini: {exc}") from exc
+        if len(vectors) != len(texts):
+            raise EmbedError(f"gemini: {len(vectors)} vectors for {len(texts)} texts")
+        return vectors
+
+
 class VoyageEmbedder:
+    min_similarity = 0.35
     URL = "https://api.voyageai.com/v1/embeddings"
 
     def __init__(self, api_key: str, model: str = "voyage-3.5", timeout: float = 20.0, transport=None):
@@ -53,6 +79,7 @@ class FakeEmbedder:
     """Hashed bag of words. Lexical, not semantic, but deterministic and shaped like the real thing."""
 
     model = "fake-hash-1"
+    min_similarity = 0.35
 
     def embed(self, texts: list[str], kind: str) -> list[list[float]]:
         out = []
@@ -69,12 +96,19 @@ class FakeEmbedder:
 def make_embedder(settings: Settings) -> Embedder | None:
     backend = settings.embed_backend
     if backend == "auto":
-        backend = "voyage" if settings.voyage_api_key else "none"
+        backend = "voyage" if settings.voyage_api_key else "gemini" if settings.llm_backend == "gemini" else "none"
     if backend == "voyage":
         return VoyageEmbedder(settings.voyage_api_key, settings.embed_model)
+    if backend == "gemini":
+        key = settings.gemini_api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+        return GeminiEmbedder(key, settings.gemini_embed_model) if key else None
     if backend == "fake":
         return FakeEmbedder()
     return None
+
+
+def min_similarity(embedder: Embedder | None, settings: Settings) -> float:
+    return settings.semantic_min_similarity or getattr(embedder, "min_similarity", 0.35)
 
 
 def document_text(doc: Document, tr: Translation, max_words: int = 1500) -> str:
@@ -115,11 +149,21 @@ def embed_pending(session: Session, embedder: Embedder, batch: int = 32) -> int:
     return len(rows)
 
 
+_QUERIES: dict[tuple[str, str], list[float]] = {}  # paging and filtering repeat the same question
+
+
 def embed_query(embedder: Embedder | None, q: str) -> list[float] | None:
     if embedder is None:
         return None
+    key = (embedder.model, " ".join(q.split()).lower())
+    if key in _QUERIES:
+        return _QUERIES[key]
     try:
-        return embedder.embed([q], "query")[0]
+        vec = embedder.embed([q], "query")[0]
     except EmbedError as exc:
         log.warning("query embedding failed, falling back to keyword search: %s", exc)
         return None
+    if len(_QUERIES) >= 500:
+        _QUERIES.clear()
+    _QUERIES[key] = vec
+    return vec

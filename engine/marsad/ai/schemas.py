@@ -8,6 +8,8 @@ _TAXONOMY = yaml.safe_load(resources.files("marsad.data").joinpath("taxonomy.yam
 TOPICS = list(_TAXONOMY["topic"])
 REGIONS = list(_TAXONOMY["region"])
 DOC_TYPES = list(_TAXONOMY["doc_type"])
+COUNTRIES = list(_TAXONOMY["country"])
+FILES = list(_TAXONOMY["file"])
 
 
 def _obj(props: dict, required: list[str] | None = None) -> dict:
@@ -17,7 +19,14 @@ def _obj(props: dict, required: list[str] | None = None) -> dict:
 STR = {"type": "string"}
 STR_LIST = {"type": "array", "items": STR}
 
+SECTIONS_PROPS = {
+    "countries": {"type": "array", "items": {"type": "string", "enum": COUNTRIES}},
+    "files": {"type": "array", "items": {"type": "string", "enum": FILES}},
+}
+SECTIONS = _obj(SECTIONS_PROPS)
+
 CLASSIFICATION = _obj({
+    **SECTIONS_PROPS,
     "topics": {"type": "array", "items": {"type": "string", "enum": TOPICS}},
     "regions": {"type": "array", "items": {"type": "string", "enum": REGIONS}},
     "doc_type": {"type": "string", "enum": DOC_TYPES},

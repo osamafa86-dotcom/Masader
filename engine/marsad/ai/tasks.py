@@ -37,6 +37,19 @@ def _words(text: str) -> int:
 
 
 # ---------------------------------------------------------------- classify
+def clean_sections(d: dict) -> dict[str, list[str]]:
+    """Known slugs only, without repeats, within the limits the prompt states."""
+    return {"countries": list(dict.fromkeys(c for c in d.get("countries", []) if c in schemas.COUNTRIES))[:4],
+            "files": list(dict.fromkeys(f for f in d.get("files", []) if f in schemas.FILES))[:3]}
+
+
+def file_item(llm: LLM, payload: dict, settings: Settings) -> tuple[dict, LLMResult]:
+    """Country and file placement alone, for items classified before the site was organised this way."""
+    res = llm.json(task="sections", model=settings.model_classify, system=prompts.SECTIONS, user=_dump(payload),
+                   schema=schemas.SECTIONS, max_tokens=1000, effort=settings.effort_classify)
+    return clean_sections(res.data), res
+
+
 def classify(llm: LLM, doc: DocInput, settings: Settings) -> tuple[dict, LLMResult]:
     opening, count = [], 0
     for p in doc.paragraphs:
@@ -52,6 +65,7 @@ def classify(llm: LLM, doc: DocInput, settings: Settings) -> tuple[dict, LLMResu
     data = {
         "topics": [t for t in d.get("topics", []) if t in schemas.TOPICS][:3],
         "regions": [r for r in d.get("regions", []) if r in schemas.REGIONS][:3],
+        **clean_sections(d),
         "doc_type": d.get("doc_type") if d.get("doc_type") in schemas.DOC_TYPES else "commentary",
         "importance": min(5, max(1, int(d.get("importance", 3)))),
         "in_scope": d.get("in_scope") is not False,

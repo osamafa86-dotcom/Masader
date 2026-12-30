@@ -127,7 +127,7 @@ def matches(sub: Subscriber, doc: Document) -> bool:
     if sub.topics and any(t.term.kind in ("topic", "region") and t.term.slug in sub.topics for t in doc.tags):
         return True
     if sub.keywords and doc.translation is not None:
-        haystack = f"{doc.translation.search_text} {doc.title_en.lower()}"
+        haystack = f"{doc.translation.search_head} {doc.translation.search_text} {doc.title_en.lower()}"
         return any(loose_form(k) in haystack or k.lower() in haystack for k in sub.keywords)
     return False
 

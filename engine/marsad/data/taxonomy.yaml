@@ -1,3 +1,25 @@
+# The two ways the site is organised: by country and by file. The order here is the order on the site.
+country:
+  palestine: [فلسطين, Palestine]
+  syria: [سوريا, Syria]
+  turkey: [تركيا, Türkiye]
+  iran: [إيران, Iran]
+  israel: [إسرائيل, Israel]
+  yemen: [اليمن, Yemen]
+  iraq: [العراق, Iraq]
+  lebanon: [لبنان, Lebanon]
+  russia: [روسيا, Russia]
+  ukraine: [أوكرانيا, Ukraine]
+  china: [الصين, China]
+  usa: [أمريكا, United States]
+file:
+  russia-ukraine-war: [الحرب الروسية الأوكرانية, Russia-Ukraine war]
+  iran-israel-us-war: [حرب إيران وإسرائيل وأمريكا, Iran-Israel-US war]
+  irregular-wars: [الحروب غير النظامية, Irregular wars]
+  modern-warfare: [الحروب الحديثة والذكاء الاصطناعي, Modern warfare & AI]
+  weapons: [الأسلحة, Weapons]
+  military-history: [التاريخ العسكري, Military history]
+  doctrine: [العقائد والفكر العسكري, Doctrine & military thought]
 topic:
   deterrence: [الردع والاستراتيجية النووية, Deterrence & nuclear strategy]
   intelligence: [الاستخبارات, Intelligence]

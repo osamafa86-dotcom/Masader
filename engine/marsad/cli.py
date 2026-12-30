@@ -70,6 +70,31 @@ def publish_ready_cmd(dry_run: bool = typer.Option(False, "--dry-run", help="cou
         typer.echo(publish_ready(s, get_settings(), dry_run=dry_run))
 
 
+@app.command("reindex")
+def reindex():
+    """Rebuild the search index entries of every translated item (after a change to what is indexed)."""
+    from marsad.models import Document, Translation
+    from marsad.pipeline import index_translation
+
+    with session_scope() as s:
+        ids = s.scalars(select(Translation.document_id)).all()
+    for start in range(0, len(ids), 50):
+        with session_scope() as s:
+            for doc in s.scalars(select(Document).where(Document.id.in_(ids[start:start + 50]))):
+                index_translation(doc, doc.translation)
+    typer.echo(f"reindexed {len(ids)} items")
+
+
+@app.command("file-items")
+def file_items_cmd(limit: int = typer.Option(0, help="stop after this many items (0 = all)")):
+    """Place items classified before the site was organised by country and file. Safe to run again."""
+    from marsad.sections import file_items
+    from marsad.worker import make_llm
+
+    settings = get_settings()
+    typer.echo(file_items(session_factory(), make_llm(settings), settings, limit))
+
+
 @sources_app.command("list")
 def sources_list():
     """Show sources with rights level and fetch health."""

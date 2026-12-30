@@ -52,11 +52,39 @@ async function step(name, fn) {
 
   await step("home lists published items, newest first", async () => {
     await page.goto(BASE + "/");
-    const titles = await page.locator(".entry h2").allInnerTexts();
+    const titles = await page.locator(".entry h3").allInnerTexts();
     assert.ok(titles.length >= 3, `expected 3 items, got ${titles.length}`);
     // The lead item can also appear under "most read", so take the first link to each title.
     fullUrl = await page.getByRole("link", { name: FULL }).first().getAttribute("href");
     summaryUrl = await page.getByRole("link", { name: SUMMARY_ONLY }).first().getAttribute("href");
+  });
+
+  await step("home leads to a country, its files divide it, and its search stays inside", async () => {
+    await page.goto(BASE + "/");
+    assert.equal(await page.locator(".drawer a").count(), 12);
+    assert.equal(await page.locator(".file").count(), 7);
+    await page.locator(".drawer a", { hasText: "روسيا" }).click();
+    await page.waitForURL(BASE + "/countries/russia");
+    const all = await page.locator(".entry").count();
+    await page.locator(".folder-tabs a", { hasText: "الحرب الروسية الأوكرانية" }).click();
+    await page.waitForURL(/file=russia-ukraine-war/);
+    const within = await page.locator(".entry").count();
+    assert.ok(within >= 1 && within < all, `${within} of ${all}`);
+    await page.getByLabel("ابحث داخل ملف روسيا").fill("الأقمار الصناعية");
+    await page.locator(".folder-search button").click();
+    await page.waitForURL(/country=russia/);
+    await page.getByRole("link", { name: "أزل روسيا" }).waitFor();
+    await page.getByRole("link", { name: JOURNAL_B }).waitFor();
+  });
+
+  await step("menus open, close with Escape, and lead to a file", async () => {
+    const menu = page.locator(".nav details", { hasText: "الملفات" }).last();
+    await menu.locator("summary").click();
+    await page.keyboard.press("Escape");
+    assert.equal(await menu.getAttribute("open"), null);
+    await menu.locator("summary").click();
+    await menu.getByRole("link", { name: "الأسلحة" }).click();
+    await page.waitForURL(BASE + "/files/weapons");
   });
 
   await step("full-text item shows numbered paragraphs and the parallel view", async () => {

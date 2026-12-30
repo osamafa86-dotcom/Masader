@@ -43,7 +43,7 @@ def _docs(session: Session, month: str) -> list[Document]:
 
 
 def _counts(docs: list[Document]) -> dict[str, Counter]:
-    out = {"topic": Counter(), "region": Counter(), "doc_type": Counter(), "source": Counter(), "keyword": Counter()}
+    out = {"country": Counter(), "file": Counter(), "topic": Counter(), "region": Counter(), "doc_type": Counter(), "source": Counter(), "keyword": Counter()}
     for d in docs:
         for t in d.tags:
             out[t.term.kind][t.term.slug] += 1

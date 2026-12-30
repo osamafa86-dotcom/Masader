@@ -1,35 +1,15 @@
 import Link from "next/link";
-import type { ArticleCard } from "@/lib/types";
-import { arDayMonth, importanceLabel } from "@/lib/format";
+import type { ArticleCard, Match, Run } from "@/lib/types";
+import { arCount, arDate, NOUNS } from "@/lib/format";
+import { sectionHref } from "@/lib/sections";
 import { levelBadge, reviewBadge } from "@/lib/badges";
 import { Ar } from "./Ar";
-
-/** Five bars and an N/5 label; 4–5 in the accent, the empty bars visible at low contrast. */
-export function Gauge({ level }: { level: number | null }) {
-  const n = level ?? 0;
-  const label = importanceLabel(level);
-  return (
-    <span className="gauge" data-level={n} role="img" aria-label={label.long} title={label.long}>
-      <span className="bars" aria-hidden="true">
-        {[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= n ? "on" : undefined} />)}
-      </span>
-      <span className="n" aria-hidden="true">{label.short}</span>
-    </span>
-  );
-}
 
 export function journalLine(m: ArticleCard["meta"]): string {
   const parts = [m.volume && `المجلد ${m.volume}`, m.issue && `العدد ${m.issue}`,
     // U+2066/U+2069 isolate the range left-to-right, otherwise "412-435" displays as "435-412" in Arabic text.
     m.start_page && (m.end_page && m.end_page !== m.start_page ? `الصفحات ⁦${m.start_page}–${m.end_page}⁩` : `الصفحة ${m.start_page}`)];
   return parts.filter(Boolean).join("، ");
-}
-
-/** Where and when, for list margins: the journal issue for journals, the day and month otherwise. */
-export function whenLine(a: Pick<ArticleCard, "meta" | "original_published_at" | "doc_type">): string {
-  const when = a.meta.volume ? [a.meta.volume && `المجلد ${a.meta.volume}`, a.meta.issue && `العدد ${a.meta.issue}`].filter(Boolean).join("، ")
-    : arDayMonth(a.original_published_at);
-  return [when, a.doc_type?.name_ar].filter(Boolean).join(" · ");
 }
 
 export function Badges({ a, withType = false }: {
@@ -48,22 +28,25 @@ export function Badges({ a, withType = false }: {
   );
 }
 
-function EntryMargin({ a }: { a: ArticleCard }) {
-  return (
-    <div className="entry-margin">
-      <Link className="entry-source" href={`/sources/${a.source.slug}`}><bdi>{a.source.name_ar}</bdi></Link>
-      <span>{whenLine(a)}</span>
-      <Gauge level={a.importance} />
-    </div>
-  );
+/** Where else this item is filed: its countries and files, without the section the reader is already in. */
+export function FiledIn({ a, except }: { a: Pick<ArticleCard, "countries" | "files">; except?: string }) {
+  const links = [...a.countries.map((t) => ({ ...t, href: sectionHref("country", t.slug) })),
+    ...a.files.map((t) => ({ ...t, href: sectionHref("file", t.slug) }))].filter((t) => t.slug !== except);
+  if (!links.length) return null;
+  return <ul className="filed" aria-label="محفوظة في">{links.map((t) => <li key={t.href}><Link href={t.href}>{t.name_ar}</Link></li>)}</ul>;
 }
 
-export function ArticleList({ items, notes, compact = false, headingLevel = 2, empty }: {
-  items: ArticleCard[];
+export function Marked({ runs }: { runs: Run[] }) {
+  return <>{runs.map((r, i) => (r.hit ? <mark key={i}>{r.t}</mark> : <span key={i}>{r.t}</span>))}</>;
+}
+
+export function ArticleList({ items, notes, compact = false, headingLevel = 2, empty, except }: {
+  items: (ArticleCard & { match?: Match })[];
   notes?: Record<number, string>;
   compact?: boolean;
   headingLevel?: 2 | 3;
   empty?: React.ReactNode;
+  except?: string;
 }) {
   if (!items.length) return <p className="empty">{empty ?? "لا توجد مواد منشورة هنا بعد."}</p>;
   const H = compact ? "h3" : (`h${headingLevel}` as "h2" | "h3");
@@ -71,12 +54,23 @@ export function ArticleList({ items, notes, compact = false, headingLevel = 2, e
     <ol className={`entries${compact ? " compact" : ""}`}>
       {items.map((a) => (
         <li key={a.id} className="entry">
-          <EntryMargin a={a} />
+          <p className="entry-when">{a.original_published_at ? <time dateTime={a.original_published_at.slice(0, 10)}>{arDate(a.original_published_at)}</time> : "بلا تاريخ"}</p>
           <article>
-            <H><Link href={`/articles/${a.id}`}>{a.title_ar}</Link></H>
-            {!compact && a.dek_ar && <p className="dek"><Ar text={a.dek_ar} /></p>}
-            {!compact && notes?.[a.id] && <div className="note"><span className="kicker">ملاحظة المحرّر</span><p><Ar text={notes[a.id]} /></p></div>}
-            {!compact && <Badges a={a} />}
+            <H><Link href={`/articles/${a.id}`}>{a.match ? <Marked runs={a.match.title} /> : a.title_ar}</Link></H>
+            <p className="entry-from">
+              <Link href={`/sources/${a.source.slug}`}><bdi>{a.source.name_ar}</bdi></Link>
+              {a.doc_type && <span>{a.doc_type.name_ar}</span>}
+              {a.publish_level === "full" && <span className="full">ترجمة كاملة</span>}
+            </p>
+            {!compact && (a.match?.snippet.length
+              ? <p className="dek"><Marked runs={a.match.snippet} /></p>
+              : a.dek_ar && <p className="dek"><Ar text={a.dek_ar} /></p>)}
+            {a.match && (a.match.by === "meaning" || a.match.in_original > 0) && (
+              <p className="why">{a.match.by === "meaning" ? "قريبة من سؤالك في المعنى"
+                : `ورد في النص الأصلي ${arCount(a.match.in_original, NOUNS.time)}`}</p>
+            )}
+            {!compact && notes?.[a.id] && <div className="note"><h4>ملاحظة المحرّر</h4><p><Ar text={notes[a.id]} /></p></div>}
+            {!compact && <FiledIn a={a} except={except} />}
           </article>
         </li>
       ))}
@@ -90,9 +84,9 @@ export function Pager({ page, total, perPage, base }: { page: number; total: num
   const sep = base.includes("?") ? "&" : "?";
   return (
     <nav className="pager" aria-label="الصفحات">
-      {page > 1 && <Link className="prev" href={`${base}${sep}page=${page - 1}`}>→ الصفحة السابقة</Link>}
+      {page > 1 && <Link className="prev" href={`${base}${sep}page=${page - 1}`}>الصفحة السابقة</Link>}
       <span className="where">صفحة {page} من {pages}</span>
-      {page < pages && <Link className="next" href={`${base}${sep}page=${page + 1}`}>الصفحة التالية ←</Link>}
+      {page < pages && <Link className="next" href={`${base}${sep}page=${page + 1}`}>الصفحة التالية</Link>}
     </nav>
   );
 }

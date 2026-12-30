@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApiError, api } from "@/lib/api";
 import { arCount, arDate, LANG_AR, NOUNS, readingMinutes, RTL_LANGS, SITE_NAME } from "@/lib/format";
-import { ArticleList, Badges, Gauge, journalLine } from "@/components/ArticleList";
+import { ArticleList, Badges, FiledIn, journalLine } from "@/components/ArticleList";
 import { CitationBox } from "@/components/CopyBox";
 import { SaveButton } from "@/components/AccountForms";
 import { ViewBeacon } from "@/components/ViewBeacon";
@@ -11,6 +11,7 @@ import { readerFetch } from "@/lib/reader";
 import type { AccountMe, ArticleDetail } from "@/lib/types";
 import { Body, FeedbackForm } from "@/components/Body";
 import { Ar } from "@/components/Ar";
+import { sectionHref } from "@/lib/sections";
 
 export const revalidate = 60;
 
@@ -45,10 +46,9 @@ function methodLine(a: ArticleDetail): string {
   return a.translation.reviewed_at ? `ترجمة آلية راجعها محرر متخصص في ${arDate(a.translation.reviewed_at)}` : "ترجمة آلية راجعها محرر متخصص";
 }
 
-function SecHead({ n, id, title }: { n: number; id: string; title: string }) {
+function SecHead({ id, title }: { id: string; title: string }) {
   return (
     <div className="sec-head">
-      <span className="sec-no" aria-hidden="true">{n}</span>
       <h2 id={id}>{title}</h2>
     </div>
   );
@@ -60,18 +60,18 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
     api.related(a.id).catch(() => ({ items: [], basis: "tags" as const })),
     readerFetch<AccountMe>("/api/account/me"),
   ]);
+  const home = a.countries[0] ? { href: sectionHref("country", a.countries[0].slug), name: a.countries[0].name_ar }
+    : a.files[0] ? { href: sectionHref("file", a.files[0].slug), name: a.files[0].name_ar } : null;
   const srcDir = RTL_LANGS.has(a.source_language) ? "rtl" : "ltr";
   const s = a.summary;
   const origin = a.meta.doi ? `https://doi.org/${a.meta.doi}` : a.url;
   const langNote = a.source_language !== "en" ? ` (بـ${LANG_AR[a.source_language] ?? a.source_language})` : "";
 
-  // Numbered sections: the numbers follow what this item actually has.
   const sections: { id: string; title: string }[] = [];
   if (a.basis !== "title") sections.push({ id: "summary", title: "الملخص التحليلي" });
   if (a.body) sections.push({ id: "body", title: "الترجمة الكاملة" });
   sections.push({ id: "cite", title: "للاستشهاد" }, { id: "rights", title: "المصدر والحقوق" });
   if (related.items.length) sections.push({ id: "related", title: "مواد ذات صلة" });
-  const no = (id: string) => sections.findIndex((x) => x.id === id) + 1;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -93,18 +93,16 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <ViewBeacon docId={a.id} />
       <nav className="crumbs" aria-label="مسار التصفّح">
-        <Link href="/">الأحدث</Link><span className="sep" aria-hidden="true">/</span>
-        <Link href={`/sources/${a.source.slug}`}><bdi>{a.source.name_ar}</bdi></Link>
-        {a.doc_type && <><span className="sep" aria-hidden="true">/</span>{a.doc_type.name_ar}</>}
+        <Link href="/">الرئيسية</Link>
+        {home && <><span className="sep" aria-hidden="true">/</span><Link href={home.href}>{home.name}</Link></>}
       </nav>
 
       <div className="article-grid">
         <header className="article-head">
           <div className="lead-meta">
-            <Gauge level={a.importance} />
-            {a.importance !== null && <span>أهمية {a.importance} من 5 للباحث المتخصص</span>}
-            {a.doc_type && <><span className="sep" aria-hidden="true">·</span>{a.doc_type.name_ar}</>}
-            {a.original_published_at && <><span className="sep" aria-hidden="true">·</span>نُشر الأصل في {arDate(a.original_published_at)}</>}
+            <Link href={`/sources/${a.source.slug}`}><bdi>{a.source.name_ar}</bdi></Link>
+            {a.doc_type && <span>{a.doc_type.name_ar}</span>}
+            {a.original_published_at && <span>نُشر الأصل في {arDate(a.original_published_at)}</span>}
           </div>
           <h1>{a.title_ar}</h1>
           {a.title_en && <bdi className="title-en" lang={a.source_language} dir={srcDir}>{a.title_en}</bdi>}
@@ -122,6 +120,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
             </div>
           )}
           {a.dek_ar && <p className="dek-lg"><Ar text={a.dek_ar} /></p>}
+          <FiledIn a={a} />
           <Badges a={a} withType={false} />
         </header>
 
@@ -140,7 +139,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
 
           {a.basis !== "title" && (
             <section aria-labelledby="summary">
-              <SecHead n={no("summary")} id="summary" title="الملخص التحليلي" />
+              <SecHead id="summary" title="الملخص التحليلي" />
               <div className="summary-panel">
                 {s.thesis_ar && <><h3>الأطروحة</h3><p><Ar text={s.thesis_ar} /></p></>}
                 {!!s.key_points_ar?.length && <><h3>أبرز النقاط</h3><ul>{s.key_points_ar.map((p, i) => <li key={i}><Ar text={p} /></li>)}</ul></>}
@@ -159,7 +158,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
 
           {a.body ? (
             <section aria-labelledby="body">
-              <SecHead n={no("body")} id="body" title="الترجمة الكاملة" />
+              <SecHead id="body" title="الترجمة الكاملة" />
               <Body docId={a.id} body={a.body} lang={a.source_language}
                     note={a.source.rights_level === "b" ? "نصّ كامل مترجم بإذن المصدر" : a.license ? `نصّ كامل بترخيص ${a.license}` : undefined} />
             </section>
@@ -174,7 +173,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           )}
 
           <section aria-labelledby="cite">
-            <SecHead n={no("cite")} id="cite" title="للاستشهاد" />
+            <SecHead id="cite" title="للاستشهاد" />
             <CitationBox formats={[
               { key: "apa", label: "APA", text: a.citations.apa, ltr: true },
               { key: "chicago", label: "شيكاغو", text: a.citations.chicago, ltr: true },
@@ -184,7 +183,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           </section>
 
           <section aria-labelledby="rights">
-            <SecHead n={no("rights")} id="rights" title="المصدر والحقوق" />
+            <SecHead id="rights" title="المصدر والحقوق" />
             <div className="two-col">
               <dl className="facts">
                 <dt>المصدر</dt>
@@ -196,14 +195,14 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
                 <dt>عن هذه الترجمة</dt>
                 <dd>{methodLine(a)}، بمسرد المنصة للمصطلحات الاستراتيجية.</dd>
                 {a.published_at && <><dt>نُشرت هنا في</dt><dd>{arDate(a.published_at)}</dd></>}
-                <dd style={{ marginTop: "var(--space-3)" }}><Link className="more" href="/methodology">كيف نترجم ونراجع ←</Link></dd>
+                <dd style={{ marginTop: "var(--space-3)" }}><Link className="more" href="/methodology">كيف نترجم ونراجع</Link></dd>
               </dl>
             </div>
           </section>
 
           {related.items.length > 0 && (
             <section aria-labelledby="related">
-              <SecHead n={no("related")} id="related" title="مواد ذات صلة" />
+              <SecHead id="related" title="مواد ذات صلة" />
               <ArticleList items={related.items} compact />
             </section>
           )}
@@ -216,12 +215,12 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
               <dt className="ph-hide">المصدر</dt><dd className="ph-hide"><Link href={`/sources/${a.source.slug}`}><bdi>{a.source.name_ar}</bdi></Link></dd>
               <dt>النوع</dt>
               <dd>{[a.doc_type?.name_ar, a.word_count > 0 && arCount(a.word_count, NOUNS.word),
-                a.word_count > 0 && `قراءة الأصل نحو ${arCount(readingMinutes(a.word_count), NOUNS.minute)}`].filter(Boolean).join(" · ")}</dd>
+                a.word_count > 0 && `قراءة الأصل نحو ${arCount(readingMinutes(a.word_count), NOUNS.minute)}`].filter(Boolean).join("، ")}</dd>
               <dt className="ph-hide">اللغة الأصلية</dt><dd className="ph-hide">{LANG_AR[a.source_language] ?? a.source_language}</dd>
+              {a.importance !== null && <><dt>الأهمية</dt><dd>{a.importance} من 5 للباحث المتخصص</dd></>}
               <dt>الحقوق</dt><dd>{rightsLine(a)}</dd>
               <dt>طريقة الإعداد</dt><dd>{methodLine(a)}</dd>
-              {a.topics.length > 0 && <><dt className="ph-hide">الموضوعات</dt><dd className="ph-hide">{a.topics.map((t, i) => <span key={t.slug}>{i > 0 && " · "}<Link href={`/topics/${t.slug}`}>{t.name_ar}</Link></span>)}</dd></>}
-              {a.regions.length > 0 && <><dt className="ph-hide">المنطقة</dt><dd className="ph-hide">{a.regions.map((t, i) => <span key={t.slug}>{i > 0 && " · "}<Link href={`/regions/${t.slug}`}>{t.name_ar}</Link></span>)}</dd></>}
+              {a.topics.length > 0 && <><dt className="ph-hide">الموضوعات</dt><dd className="ph-hide">{a.topics.map((t, i) => <span key={t.slug}>{i > 0 && "، "}<Link href={`/topics/${t.slug}`}>{t.name_ar}</Link></span>)}</dd></>}
               {a.meta.doi && <><dt>المعرّف</dt><dd><a href={origin} dir="ltr" rel="noopener" target="_blank">{origin}</a></dd></>}
             </dl>
             <div className="side-actions">
@@ -237,14 +236,14 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
               <ul className="term-list">
                 {a.glossary.map((g) => <li key={g.en}><span className="ar">{g.ar}</span><bdi className="en" lang="en" dir="ltr">{g.en}</bdi></li>)}
               </ul>
-              <Link className="more" href="/glossary">المسرد الكامل ←</Link>
+              <Link className="more" href="/glossary">المسرد الكامل</Link>
             </div>
           )}
 
           <div className="side-block toc-block">
             <h2 className="kicker block-head">في هذه الصفحة</h2>
             <ol className="toc">
-              {sections.map((x, i) => <li key={x.id}><span className="n">{i + 1}</span><a href={`#${x.id}`}>{x.title}</a></li>)}
+              {sections.map((x) => <li key={x.id}><a href={`#${x.id}`}>{x.title}</a></li>)}
             </ol>
           </div>
         </aside>

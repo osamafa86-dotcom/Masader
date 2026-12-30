@@ -1,5 +1,6 @@
 import "server-only";
-import type { ArticleCard, ArticleDetail, AuthorPage, DossierCard, DossierPage, GlossaryRow, Issue, Page, Related, SearchPage, SourceRow, Topics, TrendStats } from "./types";
+import type { SearchState, SectionKind } from "./sections";
+import type { ArticleCard, ArticleDetail, AuthorPage, DossierCard, DossierPage, GlossaryRow, Issue, Page, Related, SearchPage, SectionPage, Sections, SourceRow, Topics, TrendStats } from "./types";
 
 export const ENGINE_URL = process.env.ENGINE_URL ?? "http://127.0.0.1:8000";
 const REVALIDATE = Number(process.env.PUBLIC_REVALIDATE_SECONDS ?? 60);
@@ -18,14 +19,17 @@ async function get<T>(path: string, params?: Record<string, string | number | un
   return res.json() as Promise<T>;
 }
 
-export type ArticleFilters = { topic?: string; region?: string; source?: string; doc_type?: string; page?: number; per_page?: number };
+export type ArticleFilters = { sort?: "added" | "original"; topic?: string; region?: string; source?: string; doc_type?: string; page?: number; per_page?: number };
 
 export const api = {
   articles: (f: ArticleFilters = {}) => get<Page<ArticleCard>>("/api/articles", f),
   article: (id: number) => get<ArticleDetail>(`/api/articles/${id}`),
   sources: () => get<SourceRow[]>("/api/sources"),
   topics: () => get<Topics>("/api/topics"),
-  search: (q: string, page = 1, mode: "keyword" | "semantic" = "keyword") => get<SearchPage>("/api/search", { q, page, mode }),
+  search: (s: SearchState) => get<SearchPage>("/api/search", s),
+  sections: () => get<Sections>("/api/sections"),
+  section: (kind: SectionKind, slug: string, within?: string, page = 1) =>
+    get<SectionPage>(`/api/sections/${kind}/${encodeURIComponent(slug)}`, { within, page }),
   dossiers: () => get<DossierCard[]>("/api/dossiers"),
   mostRead: () => get<(ArticleCard & { views: number })[]>("/api/most-read"),
   dossier: (slug: string) => get<DossierPage>(`/api/dossiers/${encodeURIComponent(slug)}`),

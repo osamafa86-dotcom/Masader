@@ -43,10 +43,11 @@ class Settings(BaseSettings):
     daily_budget_usd: float = 15.0
 
     # Embeddings (semantic search, related items)
-    embed_backend: str = "auto"  # auto | voyage | fake | none
+    embed_backend: str = "auto"  # auto | voyage | gemini | fake | none
     embed_model: str = "voyage-3.5"
     voyage_api_key: str = ""
-    semantic_min_similarity: float = 0.35
+    gemini_embed_model: str = "gemini-embedding-2"
+    semantic_min_similarity: float = 0.0  # 0 = the threshold measured for the backend in use
 
     # Email (newsletter)
     mail_backend: str = "auto"  # auto | smtp | fake | none

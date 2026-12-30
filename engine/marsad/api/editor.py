@@ -21,7 +21,7 @@ from marsad.models import (
     Stage,
     User,
 )
-from marsad.pipeline import build_search_text, doc_input, load_terms, publish, record_usage, spent_today
+from marsad.pipeline import doc_input, index_translation, load_terms, publish, record_usage, spent_today
 
 router = APIRouter(prefix="/api/editor")
 
@@ -241,7 +241,7 @@ def patch_item(doc_id: int, body: ItemPatch, user: User = Depends(current_user),
     if changes:
         _audit(db, user, "edit", "document", doc.id, **changes)
         if doc.stage == Stage.published:
-            tr.search_text = build_search_text(doc, tr)
+            index_translation(doc, tr)
     db.commit()
     return editor_item(doc)
 
