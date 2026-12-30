@@ -37,13 +37,18 @@ def _words(text: str) -> int:
 
 
 # ---------------------------------------------------------------- classify
-def clean_sections(d: dict) -> dict[str, list[str]]:
-    """The sections an item is about: known slugs of full weight, without repeats. What it merely discusses is dropped,
-    or a country would collect every item that names it."""
-    def subjects(entries, known: list[str]) -> list[str]:
-        full = (e.get("slug") for e in entries or [] if isinstance(e, dict) and e.get("weight") == 3)
-        return list(dict.fromkeys(x for x in full if x in known))
-    return {"countries": subjects(d.get("countries"), schemas.COUNTRIES)[:4], "files": subjects(d.get("files"), schemas.FILES)[:3]}
+def clean_sections(d: dict) -> dict:
+    """Where an item is filed, from the weights the model gave. A file takes what is about it. A country takes also what studies
+    it among others, because some countries are rarely a whole subject; the United States does not, since it is in almost all."""
+    def weights(entries, known: list[str]) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for e in entries or []:
+            if isinstance(e, dict) and e.get("slug") in known and e.get("weight") in (1, 2, 3):
+                out[e["slug"]] = max(e["weight"], out.get(e["slug"], 0))
+        return dict(sorted(out.items(), key=lambda kv: -kv[1]))
+    countries, files = weights(d.get("countries"), schemas.COUNTRIES), weights(d.get("files"), schemas.FILES)
+    return {"countries": [c for c, w in countries.items() if w == 3 or (w == 2 and c != "usa")][:4],
+            "files": [f for f, w in files.items() if w == 3][:3], "section_weights": {**countries, **files}}
 
 
 def file_item(llm: LLM, payload: dict, settings: Settings) -> tuple[dict, LLMResult]:

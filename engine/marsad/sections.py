@@ -25,7 +25,7 @@ def _payload(doc: Document) -> dict:
             "summary_ar": " ".join([s.get("dek_ar", ""), s.get("thesis_ar", "")]).strip(), "opening_text": opening}
 
 
-def place(doc: Document, terms: dict[tuple[str, str], TaxonomyTerm], placed: dict[str, list[str]]) -> None:
+def place(doc: Document, terms: dict[tuple[str, str], TaxonomyTerm], placed: dict) -> None:
     """Replace the automatic country and file tags; an editor's own tags stay."""
     doc.tags = [t for t in doc.tags if t.origin == "human" or t.term.kind not in KINDS]
     have = {t.term_id for t in doc.tags}
@@ -35,7 +35,7 @@ def place(doc: Document, terms: dict[tuple[str, str], TaxonomyTerm], placed: dic
             if term and term.id not in have:
                 doc.tags.append(DocumentTag(term_id=term.id, term=term, origin="ai"))
                 have.add(term.id)
-    doc.meta = {**(doc.meta or {}), "sections_v": SECTIONS_VERSION}
+    doc.meta = {**(doc.meta or {}), "sections_v": SECTIONS_VERSION, "section_weights": placed["section_weights"]}
 
 
 def file_items(factory: sessionmaker[Session], llm: LLM, settings: Settings, limit: int = 0) -> dict[str, int]:

@@ -150,9 +150,12 @@ def test_existing_items_are_filed_once_and_an_editor_s_tag_stays(demo, session_f
 def test_unknown_or_repeated_sections_are_dropped():
     def w(slug, weight=3):
         return {"slug": slug, "weight": weight}
-    assert clean_sections({"countries": [w("iran"), w("iran"), w("atlantis"), w("usa", 2)], "files": [w("weapons"), w("x"), w("doctrine", 1)]}) == {
-        "countries": ["iran"], "files": ["weapons"]}
-    assert clean_sections({}) == {"countries": [], "files": []}
+    got = clean_sections({"countries": [w("usa", 2), w("syria", 2), w("iran"), w("iran"), w("atlantis"), w("iraq", 1)],
+                          "files": [w("weapons"), w("x"), w("doctrine", 2)]})
+    assert got["countries"] == ["iran", "syria"] and got["files"] == ["weapons"]
+    assert got["section_weights"] == {"iran": 3, "usa": 2, "syria": 2, "iraq": 1, "weapons": 3, "doctrine": 2}
+    assert clean_sections({}) == {"countries": [], "files": [], "section_weights": {}}
+
 
 
 def test_very_long_original_stays_within_the_index_limit(demo):

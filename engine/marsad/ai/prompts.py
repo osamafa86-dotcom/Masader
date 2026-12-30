@@ -1,17 +1,18 @@
 """System prompts. Bump PROMPT_VERSION whenever wording changes; it is stored with every translation."""
 
-PROMPT_VERSION = "2026-12-31.1"
+PROMPT_VERSION = "2026-12-31.2"
 
 SECTIONS_RULES = """- about: one English sentence saying what this item is about, naming the war, country, weapon or idea it studies.
   Write it first, then file the item by that sentence, not by everything the text touches.
 - countries: every listed country worth considering, each with a weight. files: the same for files.
   weight 3 = it is the subject: "about" would be wrong without it. An item comparing two countries has two subjects.
-  weight 2 = an important part of the discussion, a case among several, an ally, a rival, a supplier or the background.
-  weight 1 = mentioned.
+  weight 2 = studied in the item without being its whole subject: named in the title, one of the cases it examines, or a
+    theatre or actor to which it gives a section of its own.
+  weight 1 = mentioned, as an example, an ally, a rival, a supplier or the background. This is the usual weight.
   Most items have one or two entries of weight 3. Some have none, and that is a correct answer.
 - "usa" has weight 3 only when American policy, politics, institutions or forces are what the item examines. It has weight 2
-  when the item is about another country, a region or a general question and Washington is the adviser, the audience, an ally or
-  an example. Never raise it because the author or the publisher is American.
+  or less when the item is about another country, a region or a general question and Washington is the adviser, the audience,
+  an ally or an example. Never raise it because the author or the publisher is American.
 - "palestine" covers Gaza, the West Bank, Hamas and Palestinian politics; "lebanon" covers Hezbollah; "yemen" the Houthis;
   "china" does not cover Taiwan's own politics unless Beijing's conduct is the subject.
 - file slugs:

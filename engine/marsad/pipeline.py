@@ -231,7 +231,7 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
     doc.stage = Stage.extracted
 
 
-SECTIONS_VERSION = 2  # raise to have `marsad file-items` place every item again
+SECTIONS_VERSION = 3  # raise to have `marsad file-items` place every item again
 
 
 def step_classify(session: Session, doc: Document, llm: LLM, settings: Settings) -> None:
@@ -244,7 +244,7 @@ def step_classify(session: Session, doc: Document, llm: LLM, settings: Settings)
     doc.doc_type, doc.importance, doc.keywords = data["doc_type"], data["importance"], data["keywords_en"]
     wanted = [("topic", s) for s in data["topics"]] + [("region", s) for s in data["regions"]] \
         + [("country", s) for s in data["countries"]] + [("file", s) for s in data["files"]] + [("doc_type", data["doc_type"])]
-    doc.meta = {**(doc.meta or {}), "sections_v": SECTIONS_VERSION}
+    doc.meta = {**(doc.meta or {}), "sections_v": SECTIONS_VERSION, "section_weights": data["section_weights"]}
     terms = {(t.kind, t.slug): t for t in session.scalars(select(TaxonomyTerm)).all()}
     doc.tags = [t for t in doc.tags if t.origin == "human"]
     have = {t.term_id for t in doc.tags}

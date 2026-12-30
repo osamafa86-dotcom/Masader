@@ -75,7 +75,7 @@ def test_classify_filters_and_clamps(article, settings):
                                    "doc_type": "blog", "importance": 9, "keywords_en": ["a"]})
     data, res = classify(llm, article, settings)
     assert data == {"topics": ["deterrence"], "regions": [], "doc_type": "commentary", "importance": 5,
-                    "in_scope": True, "keywords_en": ["a"], "countries": [], "files": []}
+                    "in_scope": True, "keywords_en": ["a"], "countries": [], "files": [], "section_weights": {}}
     assert res.cost_usd > 0
 
 
