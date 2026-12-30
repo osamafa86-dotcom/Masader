@@ -41,9 +41,13 @@ class GeminiEmbedder:
         self._client = httpx.Client(timeout=timeout, transport=transport, headers={"x-goog-api-key": api_key})
 
     def embed(self, texts: list[str], kind: str) -> list[list[float]]:
-        task = "RETRIEVAL_QUERY" if kind == "query" else "RETRIEVAL_DOCUMENT"
-        body = {"requests": [{"model": f"models/{self.model}", "content": {"parts": [{"text": t}]}, "taskType": task,
-                              "outputDimensionality": EMBED_DIM} for t in texts]}
+        query = kind == "query"
+        if self.model.startswith("gemini-embedding-001"):
+            task = {"taskType": "RETRIEVAL_QUERY" if query else "RETRIEVAL_DOCUMENT"}
+        else:  # later models take the task in the text itself, not in a field
+            task = {}
+            texts = [("task: search result | query: " if query else "title: none | text: ") + t for t in texts]
+        body = {"requests": [{"model": f"models/{self.model}", "content": {"parts": [{"text": t}]}, "outputDimensionality": EMBED_DIM, **task} for t in texts]}
         try:
             r = self._client.post(self.URL.format(model=self.model), json=body)
             r.raise_for_status()

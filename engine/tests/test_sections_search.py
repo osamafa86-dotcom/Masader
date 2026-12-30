@@ -168,7 +168,10 @@ def test_gemini_embeddings(settings):
         return httpx.Response(200, json={"embeddings": [{"values": [0.1] * 1024} for _ in seen[-1]["requests"]]})
     emb = GeminiEmbedder("k", transport=httpx.MockTransport(handler))
     assert len(emb.embed(["a", "b"], "document")) == 2
-    assert [r["taskType"] for r in seen[0]["requests"]] == ["RETRIEVAL_DOCUMENT"] * 2
+    assert [r["content"]["parts"][0]["text"] for r in seen[0]["requests"]] == ["title: none | text: a", "title: none | text: b"]
+    assert "taskType" not in seen[0]["requests"][0]
+    GeminiEmbedder("k", "gemini-embedding-001", transport=httpx.MockTransport(handler)).embed(["q"], "query")
+    assert seen[1]["requests"][0]["taskType"] == "RETRIEVAL_QUERY" and seen[1]["requests"][0]["content"]["parts"][0]["text"] == "q"
     with pytest.raises(EmbedError):
         GeminiEmbedder("k", transport=httpx.MockTransport(lambda r: httpx.Response(429))).embed(["a"], "query")
     s = settings.model_copy(update={"embed_backend": "auto", "voyage_api_key": "", "llm_backend": "gemini", "gemini_api_key": "k"})
