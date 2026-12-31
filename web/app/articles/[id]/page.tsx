@@ -162,7 +162,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           {a.walkthrough && (
             <section aria-labelledby="account">
               <SecHead id="account" title="العرض المفصّل" />
-              <p className="muted ui account-note">عرض لحجة الكاتب قسماً قسماً بصياغتنا، وليس ترجمة لنصّه.</p>
+              <p className="muted ui account-note">عرض لحجة الكاتب قسماً قسماً، كتبه نموذج لغوي من النص الكامل بصياغته، وليس ترجمة له.</p>
               <div className="account">
                 {a.walkthrough.map((x, i) => (
                   <section key={i}><h3><Ar text={x.heading_ar} /></h3>{x.text_ar.split(/\n{2,}/).map((p, j) => <p key={j}><Ar text={p} /></p>)}</section>

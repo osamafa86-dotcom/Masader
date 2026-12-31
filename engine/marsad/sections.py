@@ -88,7 +88,7 @@ def write_walkthroughs(factory: sessionmaker[Session], llm: LLM, settings: Setti
         func.jsonb_array_length(Document.paragraphs_en) > 0, Translation.summary["walkthrough_ar"].is_(None)))
     with factory() as s:
         ids = list(s.scalars(pending.order_by(Document.published_at.desc().nulls_last(), Document.id.desc()).limit(limit or None)))
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=10) as pool:
         for start in range(0, len(ids), BATCH):
             with factory() as s:
                 if spent_today(s) >= settings.daily_budget_usd:

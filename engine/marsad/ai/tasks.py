@@ -172,10 +172,11 @@ def walkthrough(llm: LLM, doc: DocInput, summary: dict, terms: list[Term], setti
         sections = [{"heading_ar": x["heading_ar"].strip(), "text_ar": x["text_ar"].strip()} for x in res.data.get("sections", [])
                     if x.get("heading_ar", "").strip() and x.get("text_ar", "").strip()][:7]
         wrong = _foreign_numbers(" ".join(x["text_ar"] for x in sections), source_numbers)
-        too_long = sum(_words(x["text_ar"]) for x in sections) > target * 1.6
-        if not wrong and not too_long:
+        length = sum(_words(x["text_ar"]) for x in sections)
+        if not wrong and length <= target * 1.3:
             return sections, calls
-    if too_long:
+        payload["target_words"] = round(target * 0.8)  # told to be shorter, it comes out near the real target
+    if length > target * 1.5:
         return [], calls
     kept = [{**x, "text_ar": _drop_sentences(x["text_ar"], wrong)} for x in sections]
     return [x for x in kept if x["text_ar"]], calls
