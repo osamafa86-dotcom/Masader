@@ -118,6 +118,15 @@ export async function setLicense(id: number, license: string, evidence: string):
   }), "سُجّل الترخيص، وأُعيدت المادة إلى خط المعالجة لترجمة نصها الكامل.");
 }
 
+export async function uploadOriginal(id: number, form: FormData): Promise<ActionResult> {
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return { ok: false, message: "اختر ملف PDF أولاً." };
+  const body = await file.arrayBuffer();
+  return run(() => editorFetch<EditorItem>(`/api/editor/items/${id}/original`, {
+    method: "PUT", body, headers: { "content-type": "application/pdf" },
+  }), "وصل الملف، وبدأت ترجمة المقال كاملاً. تعود المادة إلى الموقع حين تنتهي.", true);
+}
+
 export async function createDigest() {
   const r = await editorFetch<{ id: number }>("/api/editor/digests", { method: "POST" }).catch((e: Error) => {
     if (e && typeof e === "object" && "digest" in e) throw e;

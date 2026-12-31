@@ -1,4 +1,4 @@
-"""Places already translated items in the countries and files the site is organised by."""
+"""Work over already published items: placing them in countries and files, and writing their detailed accounts."""
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
@@ -7,10 +7,11 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from marsad.ai.llm import LLM, LLMError
-from marsad.ai.tasks import file_item, sections_from
+from marsad.ai.tasks import file_item, sections_from, walkthrough
 from marsad.config import Settings
-from marsad.models import Document, DocumentTag, Stage, TaxonomyTerm
-from marsad.pipeline import SECTIONS_VERSION, WEIGHTS_SINCE, index_translation, record_usage, spent_today
+from marsad.models import Document, DocumentTag, PublishLevel, Stage, TaxonomyTerm, Translation
+from marsad.pipeline import (SECTIONS_VERSION, WEIGHTS_SINCE, doc_input, index_translation, load_terms, record_usage, spent_today,
+                             store_walkthrough)
 
 log = logging.getLogger(__name__)
 KINDS = ("country", "file")
@@ -73,6 +74,40 @@ def file_items(factory: sessionmaker[Session], llm: LLM, settings: Settings, lim
                     index_translation(doc, doc.translation)
                     counts["filed"] += 1
                     counts["in_no_section"] += not (placed["countries"] or placed["files"])
+                s.commit()
+    with factory() as s:
+        counts["left"] = s.scalar(select(func.count()).select_from(pending.subquery()))
+    return counts
+
+
+def write_walkthroughs(factory: sessionmaker[Session], llm: LLM, settings: Settings, limit: int = 0) -> dict[str, int]:
+    """Newest first, so the items readers meet come first if the day's budget runs out."""
+    counts = {"written": 0, "too_short": 0, "failed": 0, "left": 0}
+    pending = (select(Document.id).join(Translation).where(
+        Document.stage == Stage.published, Document.max_level != PublishLevel.full, Document.language != "ar",
+        func.jsonb_array_length(Document.paragraphs_en) > 0, Translation.summary["walkthrough_ar"].is_(None)))
+    with factory() as s:
+        ids = list(s.scalars(pending.order_by(Document.published_at.desc().nulls_last(), Document.id.desc()).limit(limit or None)))
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for start in range(0, len(ids), BATCH):
+            with factory() as s:
+                if spent_today(s) >= settings.daily_budget_usd:
+                    log.warning("daily budget reached; run again tomorrow")
+                    break
+                docs = list(s.scalars(select(Document).where(Document.id.in_(ids[start:start + BATCH]))))
+                terms = {lang: load_terms(s, lang) for lang in {d.language or "en" for d in docs}}
+                calls = [(d, pool.submit(walkthrough, llm, doc_input(d), d.translation.summary or {}, terms[d.language or "en"],
+                                         settings)) for d in docs]
+                for doc, call in calls:
+                    try:
+                        sections, used = call.result()
+                    except LLMError as exc:
+                        log.warning("document %s: no detailed account: %s", doc.id, exc)
+                        counts["failed"] += 1
+                        continue
+                    store_walkthrough(s, doc, sections, used)
+                    index_translation(doc, doc.translation)
+                    counts["written" if sections else "too_short"] += 1
                 s.commit()
     with factory() as s:
         counts["left"] = s.scalar(select(func.count()).select_from(pending.subquery()))

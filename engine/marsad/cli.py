@@ -95,6 +95,39 @@ def file_items_cmd(limit: int = typer.Option(0, help="stop after this many items
     typer.echo(file_items(session_factory(), make_llm(settings), settings, limit))
 
 
+@app.command("walkthroughs")
+def walkthroughs(limit: int = typer.Option(0, help="stop after this many items (0 = all)")):
+    """Write the detailed account for published items that were summarised before it existed. Safe to run again."""
+    from marsad.sections import write_walkthroughs
+    from marsad.worker import make_llm
+
+    settings = get_settings()
+    typer.echo(write_walkthroughs(session_factory(), make_llm(settings), settings, limit))
+
+
+@app.command("crs-reports")
+def crs_reports(match: str = typer.Option(..., help="regular expression for the title"),
+                since: str = typer.Option("2026-01-01", help="latest revision on or after this date"),
+                limit: int = typer.Option(20)):
+    """Queue earlier Congressional Research Service reports, newest first."""
+    from marsad.fetch.crs import add_reports
+    from marsad.fetch.http import PoliteClient
+
+    with session_factory()() as s:
+        typer.echo(f"{add_reports(s, PoliteClient(get_settings()), match, since, limit)} new reports queued")
+
+
+@app.command("open-texts")
+def open_texts(limit: int = typer.Option(0, help="stop after this many items (0 = all)")):
+    """Find openly licensed journal articles and send those with a reachable text for full translation."""
+    from marsad.fetch.http import PoliteClient
+    from marsad.openaccess import find_open_texts
+
+    settings = get_settings()
+    with session_factory()() as s:
+        typer.echo(find_open_texts(s, PoliteClient(settings), settings, limit))
+
+
 @sources_app.command("list")
 def sources_list():
     """Show sources with rights level and fetch health."""

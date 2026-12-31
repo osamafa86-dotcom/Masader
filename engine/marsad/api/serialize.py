@@ -82,6 +82,7 @@ def article_detail(doc: Document, glossary: list[GlossaryTerm], site_name: str =
         **article_card(doc),
         "summary": {k: s.get(k) for k in ("thesis_ar", "key_points_ar", "evidence_ar", "recommendations_ar",
                                            "significance_ar", "quotes")},
+        "walkthrough": (s.get("walkthrough_ar") or None) if level != PublishLevel.full else None,
         "body": body,
         "license": (doc.item_license or doc.source.license) if level == PublishLevel.full else None,
         "rights_note": rights_note(doc.source, level, doc.item_license),

@@ -491,6 +491,14 @@ mark { background: var(--marker); color: var(--on-marker); border-radius: 2px; p
 .summary-panel ul { margin: 0; padding-inline-start: 1.1rem; }
 .summary-panel li { margin-bottom: var(--space-2); padding-inline-start: var(--space-1); }
 .summary-panel li::marker { color: var(--accent); }
+.account-note { margin: 0 0 var(--space-5); }
+.account { max-width: var(--measure-reading); }
+.account section + section { margin-top: var(--space-6); }
+.account h3 { font-size: 1.1875rem; line-height: 1.6; margin: 0 0 var(--space-2); }
+.account p { margin: 0 0 var(--space-4); line-height: 1.95; }
+.read-original { border-top: 1px solid var(--border-rule); padding-block: var(--space-6); margin-top: var(--space-6); }
+.read-original h2 { font-size: 1.1875rem; margin: 0 0 var(--space-2); }
+.read-original p { margin: 0 0 var(--space-4); max-width: var(--measure-reading); }
 blockquote.quote { margin: var(--space-3) 0 0; padding-inline-start: var(--space-5); border-inline-start: 3px solid var(--accent); }
 blockquote.quote p { font-size: 1.375rem; line-height: 1.7; }
 blockquote.quote .en { display: block; font-family: var(--font-latin); font-style: italic; font-size: 1.0625rem; line-height: 1.55; color: var(--text-muted); margin-top: var(--space-2); }

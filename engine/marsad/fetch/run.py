@@ -40,6 +40,9 @@ def parse_source(source: Source, content: bytes, url: str) -> list[Entry]:
     if cfg.get("link_pattern"):  # feeds that mix articles with podcasts or events
         pattern = re.compile(cfg["link_pattern"])
         entries = [e for e in entries if pattern.search(e.url)]
+    if cfg.get("title_pattern"):  # feeds that cover far more than this site's subject
+        pattern = re.compile(cfg["title_pattern"], re.I)
+        entries = [e for e in entries if pattern.search(e.title)]
     return entries
 
 

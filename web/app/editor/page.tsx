@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "غرفة التحرير", robots: { index: false } };
 
 const TABS: [string, string][] = [
-  ["review", "بانتظار المراجعة"], ["processing", "قيد المعالجة"], ["failed", "متعثرة"], ["published", "منشورة"], ["rejected", "مرفوضة"],
+  ["review", "بانتظار المراجعة"], ["processing", "قيد المعالجة"], ["failed", "متعثرة"], ["published", "منشورة"], ["needs_file", "تنتظر ملف المقال"], ["rejected", "مرفوضة"],
 ];
 const STAGE_COUNT: Record<string, string[]> = {
   review: ["review"], processing: ["discovered", "extracted", "classified", "summarized", "translated"],
@@ -40,10 +40,13 @@ export default async function EditorHome({ searchParams }: { searchParams: Promi
           <Link href="/editor/sample">عينة الأسبوع</Link>
           {TABS.map(([k, label]) => (
             <Link key={k} href={`/editor?stage=${k}`} aria-current={k === stage && !mine ? "page" : undefined}>
-              {label} <span className="count">({STAGE_COUNT[k].reduce((n, s) => n + (stats.stages[s] ?? 0), 0)})</span>
+              {label} <span className="count">({k === "needs_file" ? stats.needs_file : STAGE_COUNT[k].reduce((n, s) => n + (stats.stages[s] ?? 0), 0)})</span>
             </Link>
           ))}
         </nav>
+        {stage === "needs_file" && (
+          <p className="notice">مقالات ترخيصها مفتوح ويسمح بترجمتها كاملة، لكن موقع الناشر يرفض القارئ الآلي. نزّل ملف PDF من صفحة المقال بمتصفحك، ثم ارفعه في صفحة المادة هنا، فتُترجم كاملة وتُنشر.</p>
+        )}
         {queue.items.length === 0 ? (
           <p className="empty">{stage === "review" ? "لا شيء بانتظار المراجعة الآن. تصل المواد الجديدة تلقائياً بعد كل دورة رصد." : "لا توجد مواد في هذه المرحلة."}</p>
         ) : (

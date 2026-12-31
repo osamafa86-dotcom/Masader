@@ -14,6 +14,7 @@ const securityHeaders = [
 const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  experimental: { serverActions: { bodySizeLimit: "26mb" } }, // the editor's PDF upload
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

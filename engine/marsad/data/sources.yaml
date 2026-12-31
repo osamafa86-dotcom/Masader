@@ -299,3 +299,67 @@
   language: zh
   fetch_method: none
   rights_level: c
+# Openly licensed sources: their articles are published here in full Arabic translation. Added 2026-12-31 after reading the
+# licence pages and fetching feeds and articles from the server.
+- slug: crs
+  name: Congressional Research Service
+  name_ar: خدمة أبحاث الكونغرس الأمريكي
+  homepage: https://www.everycrsreport.com
+  kind: think_tank
+  description_ar: الجهاز البحثي للكونغرس الأمريكي، تُعدّ تقاريره لأعضاء المجلسين في الدفاع والسياسة الخارجية وشؤون الدول.
+  fetch_method: rss
+  feed_url: https://www.everycrsreport.com/rss.xml
+  listing_config:
+    # The feed covers every subject Congress deals with, from pensions to farming.
+    title_pattern: "palestin|gaza|west bank|hamas|israel|syria|turkey|türkiye|\\biran|\\biraq|leban|hezbollah|hizballah|yemen|houthi|red sea|middle east|saudi|gulf|russia|ukrain|china|chinese|taiwan|korea|\\bnato\\b|indo-pacific|nuclear|missile|hypersonic|munition|drone|unmanned|weapon|\\b(army|navy|naval|marine corps|air force|space force|coast guard)\\b|warfare|military|\\bwars?\\b|armed forces|deterren|defense (strategy|industr|primer|cooperation)|national defense|intelligence community|espionage|terroris|arms (sale|control)|foreign policy|security assistance|cyber"
+  fetch_interval_min: 720
+  rights_level: a
+  license: Public domain (17 U.S.C. 105)
+  rights_evidence: https://www.everycrsreport.com/what-is-a-crs-report.html
+  is_active: true
+- slug: global-voices
+  name: Global Voices
+  name_ar: الأصوات العالمية
+  homepage: https://globalvoices.org
+  kind: media
+  description_ar: شبكة دولية من الكتّاب والصحفيين تنشر تقارير وتحليلات من داخل بلدان المنطقة.
+  fetch_method: rss
+  feed_url: https://globalvoices.org/-/world/middle-east-north-africa/feed/
+  listing_config:
+    licence_on_page: true
+  fetch_interval_min: 360
+  rights_level: a
+  license: CC BY 3.0
+  rights_evidence: https://globalvoices.org/about/global-voices-attribution-policy/
+  is_active: true
+- slug: opendemocracy
+  name: openDemocracy (Paul Rogers)
+  name_ar: أوبن ديموكراسي (بول روجرز)
+  homepage: https://www.opendemocracy.net/en/author/paul-rogers/
+  kind: media
+  description_ar: تحليلات بول روجرز، أستاذ دراسات السلام في جامعة برادفورد، للحروب الجارية والأمن الدولي.
+  fetch_method: rss
+  feed_url: https://www.opendemocracy.net/en/author/paul-rogers/rss/
+  listing_config:
+    licence_on_page: true
+  fetch_interval_min: 720
+  rights_level: a
+  license: CC BY-NC 4.0
+  rights_evidence: https://www.opendemocracy.net/en/creative-commons/
+  is_active: true
+- slug: sdq
+  name: Security and Defence Quarterly
+  name_ar: مجلة الأمن والدفاع الفصلية
+  homepage: https://securityanddefence.pl
+  kind: journal
+  description_ar: مجلة محكّمة مفتوحة الوصول تصدر عن جامعة دراسات الحرب في وارسو، وتُعنى بالأمن والدفاع في أوروبا والعالم.
+  fetch_method: listing
+  feed_url: https://securityanddefence.pl/Current-issue
+  listing_config:
+    link_pattern: ",\\d+,0,2\\.html$"
+    licence_on_page: true  # articles before 2020 carry no-derivatives licences
+  fetch_interval_min: 1440
+  rights_level: a
+  license: CC BY 4.0
+  rights_evidence: https://securityanddefence.pl/Aims-and-scope,1472.html
+  is_active: true

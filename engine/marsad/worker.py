@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from marsad.ai.llm import LLM, AnthropicLLM, FakeLLM, GeminiLLM
 from marsad.config import Settings
 from marsad.embed import embed_pending, make_embedder
+from marsad.openaccess import find_open_texts
 from marsad.newsletter.mailer import make_mailer
 from marsad.newsletter.service import deliver_pending, ensure_weekly_draft
 from marsad.monitoring import heartbeat, init_sentry, send_alerts
@@ -77,6 +78,8 @@ def run_once(factory: sessionmaker[Session], llm: LLM, client: PoliteClient, set
         with factory() as session:
             if spent_today(session) < settings.daily_budget_usd:
                 counts["batch_submitted"] = submit_pending(session, llm, settings)
+    with factory() as session:  # a few at a time: each one asks two public registries
+        counts["open_texts"] = find_open_texts(session, client, settings, limit=3)["full_text"]
     if embedder is not None:
         with factory() as session:
             counts["embedded"] = embed_pending(session, embedder)

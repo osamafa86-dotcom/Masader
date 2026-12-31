@@ -21,6 +21,7 @@ from marsad.models import (
     Stage,
     User,
 )
+from marsad.rights import max_publish_level
 from marsad.pipeline import doc_input, index_translation, load_terms, publish, record_usage, spent_today
 
 router = APIRouter(prefix="/api/editor")
@@ -145,9 +146,17 @@ QUEUE_STAGES = {
 }
 
 
+NEEDS_FILE = (Document.stage == Stage.published, Document.item_license.is_not(None), Document.max_level != PublishLevel.full)
+
+
 @router.get("/queue")
 def queue(stage: str = Query("review"), mine: bool = False, page: int = Query(1, ge=1),
           per_page: int = Query(50, ge=1, le=200), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if stage == "needs_file":  # openly licensed, but the publisher turns automated readers away: an editor uploads the PDF
+        q = select(Document).where(*NEEDS_FILE).options(*_LOAD).order_by(Document.published_at.desc().nulls_last())
+        total = db.scalar(select(func.count()).select_from(Document).where(*NEEDS_FILE))
+        rows = db.scalars(q.offset((page - 1) * per_page).limit(per_page)).all()
+        return {"items": [queue_row(d) for d in rows], "total": total, "page": page}
     stages = QUEUE_STAGES.get(stage)
     if stages is None:
         raise HTTPException(400, "مرحلة غير معروفة")
@@ -178,6 +187,7 @@ def stats(user: User = Depends(current_user), db: Session = Depends(get_db), set
         "worker": worker_status(db, settings),
         "problems": [text for _, text in find_problems(db, settings)],
         "stages": {s.value: by_stage.get(s, 0) for s in Stage},
+        "needs_file": db.scalar(select(func.count()).select_from(Document).where(*NEEDS_FILE)),
         "spent_today_usd": round(spent_today(db), 4),
         "daily_budget_usd": settings.daily_budget_usd,
         "open_feedback": open_feedback,
@@ -202,6 +212,7 @@ class ItemPatch(BaseModel):
     publish_level: PublishLevel | None = None
 
 
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 SUMMARY_KEYS = {"dek_ar", "thesis_ar", "key_points_ar", "evidence_ar", "recommendations_ar", "significance_ar", "quotes"}
 
 
@@ -308,6 +319,31 @@ def set_item_license(doc_id: int, body: LicenseIn, user: User = Depends(current_
         raise HTTPException(409, "أزل المادة من الموقع أولاً ثم سجّل الترخيص لإعادة معالجتها")
     doc.stage, doc.attempts, doc.error = Stage.discovered, 0, None
     _audit(db, user, "item_license", "document", doc.id, before=before, after=[doc.item_license, doc.item_rights_evidence])
+    db.commit()
+    return editor_item(doc)
+
+
+@router.put("/items/{doc_id}/original")
+async def upload_original(doc_id: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db),
+                          settings=Depends(get_settings_dep)):
+    """The PDF of an openly licensed article, downloaded by an editor where the publisher turns automated readers away."""
+    from marsad.openaccess import set_full_text
+
+    doc = _doc(db, doc_id)
+    if max_publish_level(doc.source, "", settings, doc.item_license) != PublishLevel.full:
+        raise HTTPException(403, "سجّل أولاً ترخيصاً مفتوحاً يسمح بالترجمة")
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "الملف أكبر من 25 ميغابايت")
+    if not data.startswith(b"%PDF"):
+        raise HTTPException(400, "الملف ليس PDF")
+    try:
+        set_full_text(db, doc, data, settings, "upload", user.id)
+    except Exception as exc:  # noqa: BLE001 - damaged files raise many kinds of error
+        db.rollback()
+        raise HTTPException(400, f"تعذّر استخراج المقال من الملف. تأكد أنه ملف هذه المادة نفسها ({exc})") from exc
     db.commit()
     return editor_item(doc)
 

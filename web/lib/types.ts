@@ -37,6 +37,7 @@ export type ArticleDetail = ArticleCard & {
     quotes?: { en: string; ar: string }[];
   };
   body: { en: string; ar: string }[] | null;
+  walkthrough: { heading_ar: string; text_ar: string }[] | null;
   license: string | null;
   rights_note: string;
   glossary: { en: string; ar: string; definition_ar: string }[];
@@ -136,6 +137,7 @@ export type Stats = {
   worker: { last_seen: string | null; stale: boolean; last_cycle: Record<string, number> };
   problems: string[];
   stages: Record<string, number>;
+  needs_file: number;
   spent_today_usd: number;
   daily_budget_usd: number;
   open_feedback: number;

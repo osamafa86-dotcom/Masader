@@ -50,6 +50,8 @@ SUMMARY = _obj({
     "new_terms": {"type": "array", "items": _obj({"en": STR, "ar": STR})},
 })
 
+WALKTHROUGH = _obj({"sections": {"type": "array", "items": _obj({"heading_ar": STR, "text_ar": STR})}})
+
 TRANSLATION = _obj({
     "paragraphs": {"type": "array", "items": _obj({"id": {"type": "integer"}, "ar": STR})},
     "notes": {"type": "array", "items": _obj({"id": {"type": "integer"}, "note_ar": STR})},

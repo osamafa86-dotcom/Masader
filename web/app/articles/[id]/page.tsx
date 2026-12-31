@@ -11,6 +11,7 @@ import { readerFetch } from "@/lib/reader";
 import type { AccountMe, ArticleDetail } from "@/lib/types";
 import { Body, FeedbackForm } from "@/components/Body";
 import { Ar } from "@/components/Ar";
+import { originalInArabic } from "@/lib/original";
 import { sectionHref } from "@/lib/sections";
 
 export const revalidate = 60;
@@ -65,10 +66,12 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
   const srcDir = RTL_LANGS.has(a.source_language) ? "rtl" : "ltr";
   const s = a.summary;
   const origin = a.meta.doi ? `https://doi.org/${a.meta.doi}` : a.url;
+  const inArabic = originalInArabic(a);
   const langNote = a.source_language !== "en" ? ` (بـ${LANG_AR[a.source_language] ?? a.source_language})` : "";
 
   const sections: { id: string; title: string }[] = [];
   if (a.basis !== "title") sections.push({ id: "summary", title: "الملخص التحليلي" });
+  if (a.walkthrough) sections.push({ id: "account", title: "العرض المفصّل" });
   if (a.body) sections.push({ id: "body", title: "الترجمة الكاملة" });
   sections.push({ id: "cite", title: "للاستشهاد" }, { id: "rights", title: "المصدر والحقوق" });
   if (related.items.length) sections.push({ id: "related", title: "مواد ذات صلة" });
@@ -156,6 +159,18 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
             </section>
           )}
 
+          {a.walkthrough && (
+            <section aria-labelledby="account">
+              <SecHead id="account" title="العرض المفصّل" />
+              <p className="muted ui account-note">عرض لحجة الكاتب قسماً قسماً بصياغتنا، وليس ترجمة لنصّه.</p>
+              <div className="account">
+                {a.walkthrough.map((x, i) => (
+                  <section key={i}><h3><Ar text={x.heading_ar} /></h3>{x.text_ar.split(/\n{2,}/).map((p, j) => <p key={j}><Ar text={p} /></p>)}</section>
+                ))}
+              </div>
+            </section>
+          )}
+
           {a.body ? (
             <section aria-labelledby="body">
               <SecHead id="body" title="الترجمة الكاملة" />
@@ -164,6 +179,13 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
             </section>
           ) : (
             <div style={{ marginTop: "var(--space-6)" }}>
+              {inArabic ? (
+                <div className="read-original">
+                  <h2>تريد النصّ كاملاً؟</h2>
+                  <p>يفتح هذا الرابط صفحة الأصل لدى <bdi>{a.source.name_ar}</bdi> مترجمةً آلياً بخدمة Google. الترجمة هناك ليست ترجمتنا ولم نراجعها. وقد يمنعها موقع المصدر، فافتح الأصل حينها واستعمل مترجم المتصفح.</p>
+                  <a className="btn accent" href={inArabic} rel="noopener nofollow" target="_blank">اقرأ الأصل كاملاً بالعربية</a>
+                </div>
+              ) : null}
               <p className="notice"><Ar text={a.rights_note} /></p>
               <details>
                 <summary className="ui">أبلغ عن خطأ في هذا الملخص</summary>

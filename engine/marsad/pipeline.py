@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from marsad.ai.glossary import Term
 from marsad.ai.llm import LLM, LLMRefusal, LLMResult
 from marsad.ai.prompts import PROMPT_VERSION
-from marsad.ai.tasks import DocInput, classify, qa_check, recheck, summarize, translate, translate_one
+from marsad.ai.tasks import DocInput, classify, qa_check, recheck, summarize, translate, translate_one, walkthrough
 from marsad.arabic import loose_form, normalize_ar
 from marsad.config import Settings
 from marsad.extract.html import extract_html, find_pdf_link, journal_page, page_authors, page_date, paragraphs_from_fragment
@@ -34,6 +35,7 @@ from marsad.models import (
     User,
     utcnow,
 )
+from marsad.openaccess import page_licence, trim_article
 from marsad.normalize import content_hash, url_hash, word_count
 from marsad.rights import max_publish_level
 from marsad.storage import LocalStorage
@@ -100,6 +102,8 @@ def _download_and_extract(doc: Document, raw: RawItem, client: PoliteClient, sto
     _store(storage, doc, raw, doc.url, res.content, False)
     ex = extract_html(html, res.url)
     cfg = doc.source.listing_config or {}
+    if cfg.get("licence_on_page"):
+        doc.item_license, doc.item_rights_evidence = page_licence(html) or (doc.item_license, doc.item_rights_evidence)
     if cfg.get("author_selector"):  # an empty answer stands: no name is better than a photo agency's
         ex.authors = page_authors(html, cfg["author_selector"])
     if cfg.get("date_selector"):  # likewise: undated is better than another article's date
@@ -111,7 +115,11 @@ def _download_and_extract(doc: Document, raw: RawItem, client: PoliteClient, sto
                 pdf = client.get(pdf_url)
             except FetchError as exc:
                 log.warning("document %s: report PDF not available (%s); using the landing page", doc.id, exc)
-                return ex
+                if word_count(ex.paragraphs) >= LANDING_PAGE_WORDS:
+                    return ex
+                # A short page in front of a report we may not download is its abstract, not the report.
+                blurb = re.split(r"\s*(?:©|Digital Object Identifier|Recommended Citation)", " ".join(ex.paragraphs))[0]
+                return Extracted(title=ex.title, authors=ex.authors, published_at=ex.published_at, abstract=blurb or ex.abstract)
             if _is_pdf(pdf) and len(pdf.content) <= MAX_PDF_BYTES:
                 _store(storage, doc, raw, pdf_url, pdf.content, True)
                 full = extract_pdf(pdf.content)
@@ -180,6 +188,9 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
     raw = session.get(RawItem, doc.raw_item_id)
     doc.meta = {**(raw.feed_meta or {}), **({"journal": doc.source.name} if doc.source.kind == "journal" else {}),
                 **(doc.meta or {})}
+    if doc.meta.get("full_text_from") and doc.paragraphs_en and doc.item_license:
+        doc.stage = Stage.extracted  # the text came from a repository or an editor; the article's page would not give it
+        return
     if doc.source.content_mode in ("abstract", "toc") and not doc.item_license:
         _extract_feed_only(doc, raw, client)
         _finish_extract(session, doc)
@@ -189,7 +200,8 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
         _finish_extract(session, doc)
         return
     fragment = paragraphs_from_fragment(raw.feed_content) if raw.feed_content else []
-    if word_count(fragment) >= FEED_FULLTEXT_WORDS:
+    licence_on_page = (doc.source.listing_config or {}).get("licence_on_page")
+    if word_count(fragment) >= FEED_FULLTEXT_WORDS and not licence_on_page:
         ex = Extracted(title=raw.title, paragraphs=fragment, authors=list(raw.feed_authors or []))
     else:
         try:
@@ -206,6 +218,8 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
         if len(summary_text.split()) > len((abstract or "").split()):
             abstract = summary_text
     paragraphs = ex.paragraphs if word_count(ex.paragraphs) >= MIN_BODY_WORDS else []
+    if licence_on_page and doc.source.kind == "journal":
+        paragraphs = trim_article(paragraphs, raw.title or ex.title)
     if not paragraphs and len((abstract or "").split()) < 5:
         raise Insufficient("not enough text to summarise (paywall or empty page)")
 
@@ -218,7 +232,7 @@ def step_extract(session: Session, doc: Document, client: PoliteClient, storage:
     doc.content_hash = content_hash(paragraphs) if paragraphs else None
     body_text = "\n".join(paragraphs + [abstract or ""])
     doc.max_level = (max_publish_level(doc.source, body_text, settings, doc.item_license)
-                     if paragraphs else PublishLevel.summary)
+                     if paragraphs and (doc.item_license or not licence_on_page) else PublishLevel.summary)
 
     if doc.content_hash:
         dup = session.scalar(select(Document.id).where(
@@ -335,6 +349,15 @@ def batch_eligible(doc: Document, settings: Settings) -> bool:
             and (doc.language or "en") != "ar" and (doc.importance or 5) <= settings.batch_max_importance)
 
 
+def store_walkthrough(session: Session, doc: Document, sections: list[dict], calls: list[LLMResult]) -> None:
+    """The detailed account shown where the rights rule out a translation. An empty list marks the item as done."""
+    tr = doc.translation
+    for res in calls:
+        record_usage(session, doc, "walkthrough", res)
+        tr.cost_usd = (tr.cost_usd or 0) + res.cost_usd
+    tr.summary = {**(tr.summary or {}), "walkthrough_ar": sections}
+
+
 def step_translate(session: Session, doc: Document, llm: LLM, terms: list[Term], settings: Settings) -> None:
     tr = doc.translation
     if doc.language == "ar" and doc.max_level == PublishLevel.full and doc.paragraphs_en:
@@ -348,6 +371,8 @@ def step_translate(session: Session, doc: Document, llm: LLM, terms: list[Term],
     else:
         tr.paragraphs_ar, tr.notes = None, []  # rights level c: never translate the body
         tr.qa_report = {"score": None, "issues": [], "high": 0, "summary_only": True}
+        if doc.paragraphs_en and (doc.language or "en") != "ar":
+            store_walkthrough(session, doc, *walkthrough(llm, doc_input(doc), tr.summary or {}, terms, settings))
         route(session, doc, settings)
 
 
@@ -365,6 +390,7 @@ def index_translation(doc: Document, tr: Translation) -> None:
     latin = " ".join([doc.title_en, " ".join(doc.authors or []), doc.source.name, " ".join(doc.keywords or [])])
     tr.search_head = f"{normalize_ar(heading)} {loose_form(heading)} {normalize_ar(latin)}"
     parts = [doc.source.name_ar, s.get("dek_ar", ""), s.get("thesis_ar", ""), " ".join(s.get("key_points_ar") or []),
+             " ".join(f"{x['heading_ar']} {x['text_ar']}" for x in s.get("walkthrough_ar") or []),
              s.get("evidence_ar", ""), " ".join(s.get("recommendations_ar") or []), s.get("significance_ar", "")]
     if tr.publish_level == PublishLevel.full and tr.paragraphs_ar:
         parts.extend(tr.paragraphs_ar)

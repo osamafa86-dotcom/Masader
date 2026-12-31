@@ -130,6 +130,57 @@ def summarize(llm: LLM, doc: DocInput, terms: list[Term], settings: Settings) ->
     return d, res
 
 
+# ---------------------------------------------------------------- walkthrough
+WALKTHROUGH_MIN_WORDS = 500  # a shorter original is covered by the summary
+WALKTHROUGH_SHARE, WALKTHROUGH_MAX_WORDS = 0.25, 900  # an account of the work, never long enough to stand in for it
+
+
+def walkthrough_target(source_words: int) -> int:
+    return min(WALKTHROUGH_MAX_WORDS, round(source_words * WALKTHROUGH_SHARE))
+
+
+def _foreign_numbers(text: str, source: set[str]) -> list[str]:
+    """Numbers of two digits or more that the original does not contain. Small ones are often words there ("three")."""
+    return sorted(n for n in _numbers(text) - source if len(n.replace(".", "")) > 1)
+
+
+def _drop_sentences(text: str, numbers: list[str]) -> str:
+    paragraphs = [" ".join(s for s in re.split(r"(?<=[.؟!])\s+", p) if not set(numbers) & _numbers(s)) for p in text.split("\n\n")]
+    return "\n\n".join(p for p in paragraphs if p.strip())
+
+
+def walkthrough(llm: LLM, doc: DocInput, summary: dict, terms: list[Term], settings: Settings) -> tuple[list[dict], list[LLMResult]]:
+    """A longer account, in our own words, of an original whose translation we may not publish. Empty when it is short or
+    when the answer runs so long that it would come close to replacing the original."""
+    text = " ".join(" ".join(doc.paragraphs).split()[:MAX_SUMMARY_INPUT_WORDS])
+    source_words = _words(text)
+    if source_words < WALKTHROUGH_MIN_WORDS:
+        return [], []
+    source_numbers = _numbers(f"{doc.title} {doc.abstract or ''} {text}")
+    target = walkthrough_target(source_words)
+    payload = {"title": doc.title, "source": doc.source_name, "authors": doc.authors, "source_language": doc.language,
+               "target_words": target, "published_summary": {k: summary.get(k) for k in ("thesis_ar", "key_points_ar", "evidence_ar")},
+               "text": "\n\n".join(doc.paragraphs) if source_words < MAX_SUMMARY_INPUT_WORDS else text,
+               "glossary": as_prompt(relevant_terms(f"{doc.title}\n{text}", terms))}
+    calls: list[LLMResult] = []
+    sections, wrong = [], []
+    for _ in range(2):
+        res = llm.json(task="walkthrough", model=settings.model_summarize, system=prompts.WALKTHROUGH,
+                       user=_dump({**payload, **({"forbidden_numbers": wrong} if wrong else {})}),
+                       schema=schemas.WALKTHROUGH, max_tokens=8000, effort=settings.effort_translate)
+        calls.append(res)
+        sections = [{"heading_ar": x["heading_ar"].strip(), "text_ar": x["text_ar"].strip()} for x in res.data.get("sections", [])
+                    if x.get("heading_ar", "").strip() and x.get("text_ar", "").strip()][:7]
+        wrong = _foreign_numbers(" ".join(x["text_ar"] for x in sections), source_numbers)
+        too_long = sum(_words(x["text_ar"]) for x in sections) > target * 1.6
+        if not wrong and not too_long:
+            return sections, calls
+    if too_long:
+        return [], calls
+    kept = [{**x, "text_ar": _drop_sentences(x["text_ar"], wrong)} for x in sections]
+    return [x for x in kept if x["text_ar"]], calls
+
+
 # ---------------------------------------------------------------- translate
 @dataclass
 class TranslationResult:

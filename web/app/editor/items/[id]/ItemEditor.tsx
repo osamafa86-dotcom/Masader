@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import type { EditorItem, QAIssue } from "@/lib/types";
 import { arDate } from "@/lib/format";
-import { assignItem, itemAction, retranslate, saveItem, setLicense, type ActionResult } from "../../actions";
+import { assignItem, itemAction, retranslate, saveItem, setLicense, uploadOriginal, type ActionResult } from "../../actions";
 
 const STAGE_AR: Record<string, string> = {
   discovered: "رُصدت", extracted: "استُخرج النص", classified: "صُنّفت", summarized: "لُخّصت", translated: "تُرجمت",
@@ -93,7 +93,7 @@ export function ItemEditor({ initial, editors }: { initial: EditorItem; editors:
         <bdi className="title-en" lang="en" dir="ltr">{item.title_en}</bdi>
         <div className="badges">
           <span className={`badge${item.max_level === "full" ? " full" : ""}`}>
-            {item.max_level === "full" ? "الحقوق تسمح بالنص الكامل" : "الحقوق تسمح بالملخص فقط"}
+            {item.max_level === "full" ? "الحقوق تسمح بالنص الكامل" : item.item_license ? "ترخيص مفتوح ينقصه ملف المقال" : "الحقوق تسمح بالملخص فقط"}
           </span>
           <span className="badge">حقوق المصدر: {item.source.rights_level.toUpperCase()}{item.source.license ? `، ${item.source.license}` : ""}</span>
           {item.importance && <span className="badge">الأهمية {item.importance} من 5</span>}
@@ -124,6 +124,19 @@ export function ItemEditor({ initial, editors }: { initial: EditorItem; editors:
         </label>
         {result && <span className={`notice ${result.ok ? "ok" : "error"}`} role="status" style={{ margin: 0 }}>{result.message}</span>}
       </div>
+
+      {item.max_level === "summary" && item.item_license && (
+        <form className="summary-panel" style={{ maxWidth: 1100, marginBottom: "1.5rem" }} onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          start(async () => apply(await uploadOriginal(item.id, f)));
+        }}>
+          <h2>ترجمة المقال كاملاً</h2>
+          <p>ترخيص هذا المقال <bdi dir="ltr">{item.item_license}</bdi> يسمح بترجمته كاملاً، لكن موقع الناشر يرفض القارئ الآلي. <a href={item.url} target="_blank" rel="noopener">افتح صفحة المقال</a>، ونزّل ملف PDF، ثم ارفعه هنا.</p>
+          <div className="field"><label htmlFor="file">ملف المقال (PDF، حتى 25 ميغابايت)</label><input id="file" name="file" type="file" accept="application/pdf" required /></div>
+          <button className="btn accent" disabled={pending}>ارفع الملف وترجم المقال</button>
+        </form>
+      )}
 
       {item.max_level === "summary" && item.stage !== "published" && (
         <details className="summary-panel" style={{ maxWidth: 1100, padding: "1rem 1.5rem" }}>
