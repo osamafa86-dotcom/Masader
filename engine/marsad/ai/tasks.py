@@ -2,6 +2,7 @@
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from marsad.ai import prompts, schemas
@@ -167,7 +168,7 @@ def walkthrough(llm: LLM, doc: DocInput, summary: dict, terms: list[Term], setti
     for _ in range(2):
         res = llm.json(task="walkthrough", model=settings.model_summarize, system=prompts.WALKTHROUGH,
                        user=_dump({**payload, **({"forbidden_numbers": wrong} if wrong else {})}),
-                       schema=schemas.WALKTHROUGH, max_tokens=8000, effort=settings.effort_translate)
+                       schema=schemas.WALKTHROUGH, max_tokens=16000, effort=settings.effort_translate)
         calls.append(res)
         sections = [{"heading_ar": x["heading_ar"].strip(), "text_ar": x["text_ar"].strip()} for x in res.data.get("sections", [])
                     if x.get("heading_ar", "").strip() and x.get("text_ar", "").strip()][:7]
@@ -262,8 +263,10 @@ def translate(llm: LLM, doc: DocInput, terms: list[Term], settings: Settings, co
     out: dict[int, str] = {}
     notes: list[dict] = []
     calls: list[LLMResult] = []
-    for ids in chunk_ids(doc.paragraphs, settings.chunk_words):
-        got, n, res = _translate_ids(llm, doc, ids, terms, context_ar, settings)
+    chunks = list(chunk_ids(doc.paragraphs, settings.chunk_words))
+    with ThreadPoolExecutor(max_workers=settings.translate_threads) as pool:  # the parts do not depend on each other
+        first = list(pool.map(lambda ids: _translate_ids(llm, doc, ids, terms, context_ar, settings), chunks))
+    for ids, (got, n, res) in zip(chunks, first):
         calls.append(res)
         notes += n
         missing = [i for i in ids if i not in got]

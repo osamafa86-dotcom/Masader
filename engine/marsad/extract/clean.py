@@ -2,7 +2,7 @@ import re
 
 BYLINE = re.compile(r"^(by|written by)\s+[A-Z][\w.'-]+(\s+[A-Z][\w.'-]+){0,4}(\s*(,|and)\s*[A-Z][\w.'-]+(\s+[A-Z][\w.'-]+){0,4})*\.?$", re.I)
 BOILERPLATE = re.compile(
-    r"^(share( this)?|subscribe|sign up|follow us|related( articles)?|read more|advertisement|image:|photo:)\b", re.I
+    r"^(share( this)?|subscribe|sign up|follow us|related( articles)?|read more|advertisement|image:|photo:)\b|^please consider making a donation\b", re.I
 )
 
 

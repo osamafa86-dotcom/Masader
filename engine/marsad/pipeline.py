@@ -93,6 +93,12 @@ def _store(storage: LocalStorage, doc: Document, raw: RawItem, url: str, content
     raw.content_type = "application/pdf" if pdf else "text/html"
 
 
+def _as_abstract(ex: Extracted) -> Extracted:
+    """A short page in front of a report or an article we cannot read is its abstract, not its text."""
+    blurb = re.split(r"\s*(?:©|Digital Object Identifier|Recommended Citation)", " ".join(ex.paragraphs))[0]
+    return Extracted(title=ex.title, authors=ex.authors, published_at=ex.published_at, abstract=blurb or ex.abstract)
+
+
 def _download_and_extract(doc: Document, raw: RawItem, client: PoliteClient, storage: LocalStorage) -> Extracted:
     res = client.get(doc.url)
     if _is_pdf(res):
@@ -103,7 +109,11 @@ def _download_and_extract(doc: Document, raw: RawItem, client: PoliteClient, sto
     ex = extract_html(html, res.url)
     cfg = doc.source.listing_config or {}
     if cfg.get("licence_on_page"):
-        doc.item_license, doc.item_rights_evidence = page_licence(html) or (doc.item_license, doc.item_rights_evidence)
+        # A journal's issues may carry different licences; elsewhere the page must state the one the source declares.
+        doc.item_license, doc.item_rights_evidence = page_licence(
+            html, None if doc.source.kind == "journal" else doc.source.license) or (None, None)
+        if cfg.get("partner_pattern") and re.search(cfg["partner_pattern"], " ".join(ex.paragraphs), re.I):
+            doc.item_license = doc.item_rights_evidence = None  # another outlet's article, used here by agreement
     if cfg.get("author_selector"):  # an empty answer stands: no name is better than a photo agency's
         ex.authors = page_authors(html, cfg["author_selector"])
     if cfg.get("date_selector"):  # likewise: undated is better than another article's date
@@ -115,11 +125,7 @@ def _download_and_extract(doc: Document, raw: RawItem, client: PoliteClient, sto
                 pdf = client.get(pdf_url)
             except FetchError as exc:
                 log.warning("document %s: report PDF not available (%s); using the landing page", doc.id, exc)
-                if word_count(ex.paragraphs) >= LANDING_PAGE_WORDS:
-                    return ex
-                # A short page in front of a report we may not download is its abstract, not the report.
-                blurb = re.split(r"\s*(?:©|Digital Object Identifier|Recommended Citation)", " ".join(ex.paragraphs))[0]
-                return Extracted(title=ex.title, authors=ex.authors, published_at=ex.published_at, abstract=blurb or ex.abstract)
+                return _as_abstract(ex) if word_count(ex.paragraphs) < LANDING_PAGE_WORDS else ex
             if _is_pdf(pdf) and len(pdf.content) <= MAX_PDF_BYTES:
                 _store(storage, doc, raw, pdf_url, pdf.content, True)
                 full = extract_pdf(pdf.content)
@@ -128,6 +134,10 @@ def _download_and_extract(doc: Document, raw: RawItem, client: PoliteClient, sto
                     return Extracted(title=ex.title or full.title, paragraphs=full.paragraphs,
                                      authors=ex.authors or full.authors, published_at=ex.published_at,
                                      abstract=ex.abstract or (" ".join(ex.paragraphs) or None))
+        # An editor who set the licence by hand has seen the page, so its text stands.
+        by_editor = doc.item_license and not cfg.get("licence_on_page")
+        if doc.source.kind == "journal" and not by_editor and word_count(ex.paragraphs) < LANDING_PAGE_WORDS:
+            return _as_abstract(ex)
     return ex
 
 

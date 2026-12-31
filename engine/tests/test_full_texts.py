@@ -1,6 +1,7 @@
 """Detailed accounts of protected items, openly licensed articles, and the editor's PDF upload."""
 
 import json
+import re
 
 import pymupdf
 from fastapi.testclient import TestClient
@@ -21,7 +22,7 @@ from marsad.openaccess import adaptable_licence, find_open_texts, open_copies, p
 from marsad.pipeline import step_extract
 from marsad.rights import max_publish_level
 from marsad.sections import write_walkthroughs
-from marsad.seed import seed_glossary, seed_sources, seed_taxonomy
+from marsad.seed import _load, seed_glossary, seed_sources, seed_taxonomy
 from tests.helpers import make_source, mock_transport
 
 BY = "http://creativecommons.org/licenses/by/4.0/"
@@ -157,8 +158,8 @@ def page(licence, words=300, extra=""):
     return f"<html><head><title>T</title></head><body><article><h1>T</h1>{body}{extra}</article><footer>{licence}</footer></body></html>"
 
 
-def step(db, settings, tmp_path, html, kind="media"):
-    src = make_source(db, slug="open", kind=kind, license="CC BY 4.0", listing_config={"licence_on_page": True})
+def step(db, settings, tmp_path, html, kind="media", cfg=None):
+    src = make_source(db, slug="open", kind=kind, license="CC BY 4.0", listing_config=cfg or {"licence_on_page": True})
     raw = RawItem(source_id=src.id, url="https://open.test/a", url_hash="h", title="T")
     db.add(raw)
     db.flush()
@@ -179,6 +180,33 @@ def test_an_open_source_s_article_without_its_licence_stays_a_summary(db, settin
     doc = step(db, settings, tmp_path, page("All rights reserved"))
     assert doc.item_license is None and doc.max_level == PublishLevel.summary
     assert page_licence(page(f"{BY} {ND}")) is None
+
+
+def test_a_photograph_s_licence_or_a_partner_s_article_opens_nothing(db, settings, tmp_path):
+    photo, own = "https://creativecommons.org/licenses/by-sa/2.0/", "https://creativecommons.org/licenses/by/3.0/"
+    assert page_licence(page(f"{photo} {own}"), "CC BY 3.0")[0] == "CC BY 3.0"
+    assert page_licence(page(photo), "CC BY 3.0") is None
+    pattern = next(r for r in _load("sources.yaml") if r["slug"] == "global-voices")["listing_config"]["partner_pattern"]
+    for note in ("An edited version is republished here as part of a content-sharing agreement.",
+                 "An edited version is being republished on Global Voices under a content partnership agreement."):
+        assert re.search(pattern, note, re.I)
+    assert not re.search(pattern, "The two states signed a security partnership in March.", re.I)
+    cfg = {"licence_on_page": True, "partner_pattern": pattern}
+    note = "<p>This story was first published elsewhere and is republished here as part of a content-sharing agreement.</p>"
+    doc = step(db, settings, tmp_path, page(f'<a href="{BY}">CC</a>', extra=note), cfg=cfg)
+    assert doc.item_license is None and doc.max_level == PublishLevel.summary and doc.paragraphs_en
+
+
+def test_a_journal_s_short_page_without_any_pdf_is_an_abstract_too(db, settings, tmp_path):
+    doc = step(db, settings, tmp_path, page(f'<a href="{BY}">CC</a>', 120), kind="journal")
+    assert doc.paragraphs_en == [] and doc.max_level == PublishLevel.summary and "war in the region" in doc.abstract_en
+
+
+def test_other_language_copies_are_left_out_of_a_feed():
+    item = "<item><title>T{0}</title><link>https://o.test/{1}</link></item>"
+    feed = f'<rss version="2.0"><channel><title>f</title>{item.format(1, "es/a/")}{item.format(2, "b/")}</channel></rss>'
+    src = Source(slug="o", fetch_method="rss", listing_config={"link_exclude": "/(es|pt|ru)/"})
+    assert [e.title for e in parse_source(src, feed.encode(), "https://o.test/")] == ["T2"]
 
 
 def test_landing_page_of_a_closed_report_is_an_abstract_not_a_translation(db, settings, tmp_path):

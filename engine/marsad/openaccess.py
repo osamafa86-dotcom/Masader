@@ -50,12 +50,18 @@ def adaptable_licence(works: dict) -> tuple[str, str] | None:
     return None
 
 
-def page_licence(html: str) -> tuple[str, str] | None:
-    """The Creative Commons licence an article's own page states; none when any licence there forbids adaptations."""
+def page_licence(html: str, declared: str | None = None) -> tuple[str, str] | None:
+    """The Creative Commons licence an article's own page states; none when any licence there forbids adaptations.
+
+    A page also links the licences of its photographs. With `declared`, only that licence counts as the text's.
+    """
     if re.search(r"creativecommons\.org/licenses/[a-z-]*nd", html, re.I):
         return None
-    found = CC_URL.search(html)
-    return adaptable_licence({"license": [{"URL": f"https://{found[0]}/"}]}) if found else None
+    for found in CC_URL.finditer(html):
+        licence = adaptable_licence({"license": [{"URL": f"https://{found[0]}/"}]})
+        if licence and declared in (None, licence[0]):
+            return licence
+    return None
 
 
 def open_copies(work: dict) -> list[str]:

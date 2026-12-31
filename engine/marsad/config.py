@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     effort_classify: str = "low"
     qa_llm_judge: bool = False
     chunk_words: int = 1800
+    translate_threads: int = 4  # parts of one long text sent to the model at the same time
     batch_enabled: bool = True  # translate non-urgent items through Message Batches at half price
     batch_max_importance: int = 3
     batch_max_docs: int = 50

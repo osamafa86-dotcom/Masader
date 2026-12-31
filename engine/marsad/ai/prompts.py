@@ -1,6 +1,6 @@
 """System prompts. Bump PROMPT_VERSION whenever wording changes; it is stored with every translation."""
 
-PROMPT_VERSION = "2026-12-31.4"
+PROMPT_VERSION = "2026-12-31.5"
 
 SECTIONS_RULES = """- about: one English sentence saying what this item is about, naming the war, country, weapon or idea it studies.
   Write it first, then file the item by that sentence, not by everything the text touches.
@@ -86,7 +86,7 @@ WALKTHROUGH = """أنت محرر في منصة عربية متخصصة في ال
 - اكتب ليُقرأ النص بسهولة: جمل قصيرة، في كل جملة فكرة واحدة، وفقرات لا تزيد الواحدة منها على 80 كلمة. إن كان الأصل يسرد وقائع كثيرة
   فاختر أهمها واترك الباقي، ولا تحشدها في جملة واحدة.
 - قسّم العرض من 3 إلى 7 أقسام بحسب أجزاء الحجة. heading_ar عنوان قصير يصف محتوى القسم. text_ar فقرتان إلى أربع، وبين كل فقرتين سطر فارغ.
-- target_words حدّ أعلى لمجموع الأقسام كلها، فلا تتجاوزه.
+- target_words هو الطول المطلوب لمجموع الأقسام كلها: اقترب منه ولا تتجاوزه، وزد التفاصيل والأمثلة من الأصل إن قصّرت عنه.
 - استعمل مصطلحات glossary العربية كما هي. اكتب الأصل اللاتيني بين قوسين لأسماء الأشخاص والمؤسسات غير المشهورة عند القارئ العربي وحدها،
   مرة واحدة لكل اسم، ولا تكتبه لكلمة شائعة مثل "وقف إطلاق النار" أو "المسيّرات" أو "الناتو".
 - لا تصف قراراً أو شخصاً بوصف لم يصفه به الكاتب، ولا تنسب إلى الكاتب رأياً ينقله عن غيره.

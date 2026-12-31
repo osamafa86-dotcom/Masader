@@ -310,6 +310,7 @@
   fetch_method: rss
   feed_url: https://www.everycrsreport.com/rss.xml
   listing_config:
+    link_exclude: "/LSB\\d"  # notes on court cases
     # The feed covers every subject Congress deals with, from pensions to farming.
     title_pattern: "palestin|gaza|west bank|hamas|israel|syria|turkey|türkiye|\\biran|\\biraq|leban|hezbollah|hizballah|yemen|houthi|red sea|middle east|saudi|gulf|russia|ukrain|china|chinese|taiwan|korea|\\bnato\\b|indo-pacific|nuclear|missile|hypersonic|munition|drone|unmanned|weapon|\\b(army|navy|naval|marine corps|air force|space force|coast guard)\\b|warfare|military|\\bwars?\\b|armed forces|deterren|defense (strategy|industr|primer|cooperation)|national defense|intelligence community|espionage|terroris|arms (sale|control)|foreign policy|security assistance|cyber"
   fetch_interval_min: 720
@@ -327,6 +328,8 @@
   feed_url: https://globalvoices.org/-/world/middle-east-north-africa/feed/
   listing_config:
     licence_on_page: true
+    # Articles taken from other outlets by agreement: the site's licence does not cover them.
+    partner_pattern: "content[- ](sharing|partnership) agreement|republished (here|on global voices|with permission)|partnership agreement"
   fetch_interval_min: 360
   rights_level: a
   license: CC BY 3.0
@@ -342,6 +345,7 @@
   feed_url: https://www.opendemocracy.net/en/author/paul-rogers/rss/
   listing_config:
     licence_on_page: true
+    link_exclude: "/(es|pt|ru)/"  # translations of the same articles
   fetch_interval_min: 720
   rights_level: a
   license: CC BY-NC 4.0

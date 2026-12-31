@@ -99,7 +99,7 @@ def find_pdf_link(html: str, base_url: str) -> str | None:
     from urllib.parse import urljoin, urlsplit
 
     tree = LexborHTMLParser(html)
-    meta = tree.css_first('meta[name="citation_pdf_url"]')
+    meta = tree.css_first('meta[name="citation_pdf_url"], meta[name="bepress_citation_pdf_url"]')
     if meta is not None and meta.attributes.get("content"):
         return urljoin(base_url, meta.attributes["content"])
     host = urlsplit(base_url).netloc
