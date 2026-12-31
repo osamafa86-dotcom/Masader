@@ -80,8 +80,10 @@ def trim_article(paragraphs: list[str], title: str) -> list[str]:
     for i, p in enumerate(paragraphs[:60]):
         if ABSTRACT.match(p):
             start = i if len(p.split()) > 12 else i + 1  # the abstract may follow its heading in the same block
-        elif not start and wanted and _letters(p) == wanted:
-            start = i + 1
+        elif not start and wanted and _letters(p) and wanted.startswith(_letters(p)):
+            for end in range(i + 1, i + 6):  # a long title may be set in several blocks
+                if _letters("".join(paragraphs[i:end])) == wanted:
+                    start = end
     body = paragraphs[start:]
     for i, p in enumerate(body):
         if i > len(body) * 0.4 and BACK_MATTER.match(p):

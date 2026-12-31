@@ -13,6 +13,7 @@ from marsad.ai.tasks import DocInput, walkthrough
 from marsad.api.app import create_app
 from marsad.api.auth import hash_password
 from marsad.api.serialize import article_detail
+from marsad.extract.pdf import extract_pdf
 from marsad.fetch.http import PoliteClient
 from marsad.storage import LocalStorage
 from marsad.models import Document, PublishLevel, RawItem, RightsLevel, Source, Stage, Translation, User
@@ -28,6 +29,7 @@ from tests.helpers import make_source, mock_transport
 BY = "http://creativecommons.org/licenses/by/4.0/"
 ND = "http://creativecommons.org/licenses/by-nc-nd/4.0/"
 TITLE = "Strings Attached: How States Control Armed Groups"
+WORDS = [c * 5 for c in "abcdefghijklmnopqrstuvwxyz"]
 LONG = [f"Paragraph {i} explains the argument about armed groups in some detail for the reader." * 10 for i in range(20)]
 
 
@@ -38,7 +40,7 @@ def article_pdf(title=TITLE, paragraphs=20):
     page.insert_textbox((50, 100, 550, 120), "Abstract", fontsize=11)
     for i in range(paragraphs):
         page = doc.new_page()
-        page.insert_textbox((50, 50, 550, 700), f"Section {i} " + "studies how foreign states control armed groups abroad. " * 14, fontsize=11)
+        page.insert_textbox((50, 50, 550, 700), f"Section {i} " + " ".join(f"{WORDS[(i + k) % 26]} {WORDS[(i * k) % 26]} studies how foreign states control armed groups." for k in range(14)), fontsize=11)
     page = doc.new_page()
     page.insert_textbox((50, 50, 550, 90), "References", fontsize=11)
     page.insert_textbox((50, 100, 550, 200), "Smith, John. A book about something else entirely, 1999.", fontsize=11)
@@ -207,6 +209,27 @@ def test_other_language_copies_are_left_out_of_a_feed():
     feed = f'<rss version="2.0"><channel><title>f</title>{item.format(1, "es/a/")}{item.format(2, "b/")}</channel></rss>'
     src = Source(slug="o", fetch_method="rss", listing_config={"link_exclude": "/(es|pt|ru)/"})
     assert [e.title for e in parse_source(src, feed.encode(), "https://o.test/")] == ["T2"]
+
+
+def test_running_heads_and_note_numbers_stay_out_of_the_text():
+    doc = pymupdf.open()
+    for n in range(8):
+        page = doc.new_page()
+        head = f"International Security 50:4  {130 + n}" if n % 2 else f"The Cost of Restraint  {130 + n}"
+        lines = [head, f"that outcomes vary in {WORDS[n]} mostly because leaders weigh costs,", f"and the pressure of rivals counts in {WORDS[n]} too."]
+        page.insert_text((50, 60), lines, fontsize=11)  # one block: the head is glued to the text
+        page.insert_htmlbox((50, 300, 550, 400), f"<p style='font-size:11px'>{WORDS[n]} tested in 1998.<sup>3{n}</sup> The zone of {WORDS[n]} covers 40 km<sup>2</sup> of land.</p>")
+    file = extract_pdf(doc.tobytes())
+    text = " ".join([file.title, *file.paragraphs])  # a short first block is taken for the title
+    assert "International Security" not in text and "Cost of Restraint" not in text
+    assert "pressure of rivals" in text and "aaaaa tested in 1998. The zone of aaaaa covers 40 km2 of land" in text
+    assert all(f"vary in {WORDS[n]} mostly" in text for n in range(8))
+
+
+def test_a_title_set_in_several_blocks_ends_the_cover_page():
+    title = "The Cost of Restraint: India’s Divergent Responses to China and Pakistan"
+    raw = ["Joshi, Y. (2026) " + title, "Version: Published", "The Cost of Restraint", "India’s Divergent Responses to China and", "Pakistan", LONG[0], LONG[1]]
+    assert trim_article(raw, title) == [LONG[0], LONG[1]]
 
 
 def test_landing_page_of_a_closed_report_is_an_abstract_not_a_translation(db, settings, tmp_path):
