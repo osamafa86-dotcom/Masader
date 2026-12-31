@@ -218,7 +218,7 @@ def test_running_heads_and_note_numbers_stay_out_of_the_text():
         head = f"International Security 50:4  {130 + n}" if n % 2 else f"The Cost of Restraint  {130 + n}"
         lines = [head, f"that outcomes vary in {WORDS[n]} mostly because leaders weigh costs,", f"and the pressure of rivals counts in {WORDS[n]} too."]
         page.insert_text((50, 60), lines, fontsize=11)  # one block: the head is glued to the text
-        page.insert_htmlbox((50, 300, 550, 400), f"<p style='font-size:11px'>{WORDS[n]} tested in 1998.<sup>3{n}</sup> The zone of {WORDS[n]} covers 40 km<sup>2</sup> of land.</p>")
+        page.insert_htmlbox((50, 300, 550, 400), f"<p style='font-size:11px'>{WORDS[n]} tested in 1998.<sup>3{n} </sup>The zone of {WORDS[n]} covers 40 km<sup>2</sup> of land.</p>")
     file = extract_pdf(doc.tobytes())
     text = " ".join([file.title, *file.paragraphs])  # a short first block is taken for the title
     assert "International Security" not in text and "Cost of Restraint" not in text

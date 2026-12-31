@@ -41,6 +41,8 @@ def _page_blocks(page) -> list[Block]:
                 note = span["flags"] & pymupdf.TEXT_FONT_SUPERSCRIPT and re.fullmatch(r"[\s\d,–-]+", span["text"])
                 if not note or UNIT.search(text):  # note numbers would otherwise stick to words and years
                     text += span["text"]
+                elif span["text"][-1:].isspace():
+                    text += " "  # the space after the note belongs to the sentence
             for span in line["spans"]:
                 sizes[round(span["size"], 1)] += len(span["text"])
             lines.append(text)
